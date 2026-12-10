@@ -24,11 +24,18 @@ class GeminiSessionViewModel: ObservableObject {
   private let eventClient = OpenClawEventClient()
   private var lastVideoFrameTime: Date = .distantPast
   private var stateObservation: Task<Void, Never>?
+  private var isManualStop = false
+  private var reconnectAttempts = 0
+  private let maxAutoReconnects = 5
+  @Published var isReconnecting = false
 
   var streamingMode: StreamingMode = .glasses
 
   func startSession() async {
     guard !isGeminiActive else { return }
+    isManualStop = false
+    reconnectAttempts = 0
+    SmartDeviceTools.shared.requestPermissionsUpfrontIfNeeded()
 
     guard GeminiConfig.isConfigured else {
       errorMessage = "API-ключ Gemini не задан. Нажмите ⚙️ (Настройки) и вставьте ключ из aistudio.google.com/apikey"
@@ -76,7 +83,12 @@ class GeminiSessionViewModel: ObservableObject {
     geminiService.onTurnComplete = { [weak self] in
       guard let self else { return }
       Task { @MainActor in
-        // Clear user transcript when AI finishes responding
+        if !self.userTranscript.isEmpty {
+          MemoryStore.shared.recordTurn(role: "Вы", text: self.userTranscript)
+        }
+        if !self.aiTranscript.isEmpty {
+          MemoryStore.shared.recordTurn(role: "ИИ", text: self.aiTranscript)
+        }
         self.userTranscript = ""
       }
     }
@@ -96,11 +108,42 @@ class GeminiSessionViewModel: ObservableObject {
       }
     }
 
-    // Handle unexpected disconnection
+    // Handle unexpected disconnection with automatic seamless reconnect
     geminiService.onDisconnected = { [weak self] reason in
       guard let self else { return }
       Task { @MainActor in
-        guard self.isGeminiActive else { return }
+        guard self.isGeminiActive, !self.isManualStop else { return }
+        // Flush any partial transcripts into MemoryStore before reconnecting
+        if !self.userTranscript.isEmpty {
+          MemoryStore.shared.recordTurn(role: "Вы", text: self.userTranscript)
+          self.userTranscript = ""
+        }
+        if !self.aiTranscript.isEmpty {
+          MemoryStore.shared.recordTurn(role: "ИИ", text: self.aiTranscript)
+          self.aiTranscript = ""
+        }
+
+        if SettingsManager.shared.autoReconnectEnabled && self.reconnectAttempts < self.maxAutoReconnects {
+          self.reconnectAttempts += 1
+          self.isReconnecting = true
+          NSLog("[Gemini] Auto-reconnecting (%d/%d) after: %@",
+                self.reconnectAttempts, self.maxAutoReconnects, reason ?? "disconnect")
+          self.geminiService.disconnect()
+          try? await Task.sleep(nanoseconds: 600_000_000)
+          guard self.isGeminiActive, !self.isManualStop else { return }
+
+          // Re-attach callbacks cleared by disconnect()
+          self.wireServiceToolCallbacks()
+          let ok = await self.geminiService.connect()
+          self.isReconnecting = false
+          if ok {
+            self.reconnectAttempts = 0
+            NSLog("[Gemini] Auto-reconnect succeeded!")
+            return
+          }
+        }
+
+        self.isReconnecting = false
         self.stopSession()
         self.errorMessage = "Связь потеряна: \(reason ?? "Неизвестная ошибка")"
       }
@@ -113,24 +156,7 @@ class GeminiSessionViewModel: ObservableObject {
     // Wire tool call handling
     toolCallRouter = ToolCallRouter(bridge: openClawBridge)
     wireCameraIntoRouter()
-
-    geminiService.onToolCall = { [weak self] toolCall in
-      guard let self else { return }
-      Task { @MainActor in
-        for call in toolCall.functionCalls {
-          self.toolCallRouter?.handleToolCall(call) { [weak self] response in
-            self?.geminiService.sendToolResponse(response)
-          }
-        }
-      }
-    }
-
-    geminiService.onToolCallCancellation = { [weak self] cancellation in
-      guard let self else { return }
-      Task { @MainActor in
-        self.toolCallRouter?.cancelToolCalls(ids: cancellation.ids)
-      }
-    }
+    wireServiceToolCallbacks()
 
     // Observe service state
     stateObservation = Task { [weak self] in
@@ -212,7 +238,35 @@ class GeminiSessionViewModel: ObservableObject {
       options: .regularExpression)
   }
 
+  private func wireServiceToolCallbacks() {
+    geminiService.onToolCall = { [weak self] toolCall in
+      guard let self else { return }
+      Task { @MainActor in
+        for call in toolCall.functionCalls {
+          self.toolCallRouter?.handleToolCall(call) { [weak self] response in
+            self?.geminiService.sendToolResponse(response)
+          }
+        }
+      }
+    }
+
+    geminiService.onToolCallCancellation = { [weak self] cancellation in
+      guard let self else { return }
+      Task { @MainActor in
+        self.toolCallRouter?.cancelToolCalls(ids: cancellation.ids)
+      }
+    }
+  }
+
   func stopSession() {
+    isManualStop = true
+    isReconnecting = false
+    if !userTranscript.isEmpty {
+      MemoryStore.shared.recordTurn(role: "Вы", text: userTranscript)
+    }
+    if !aiTranscript.isEmpty {
+      MemoryStore.shared.recordTurn(role: "ИИ", text: aiTranscript)
+    }
     openClawBridge.flushSessionContext()
     eventClient.disconnect()
     toolCallRouter?.cancelAll()

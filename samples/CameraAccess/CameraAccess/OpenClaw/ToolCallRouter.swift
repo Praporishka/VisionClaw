@@ -63,6 +63,18 @@ class ToolCallRouter {
     }
 
     // On-device tools run locally: no backend, no circuit breaker, no network.
+    if SmartDeviceTools.toolNames.contains(callName) {
+      let task = Task { @MainActor in
+        let result = await SmartDeviceTools.shared.handle(name: callName, args: call.args)
+        guard !Task.isCancelled else { return }
+        NSLog("[ToolCall] SmartDeviceTools result for %@: %@", callName, String(describing: result))
+        sendResponse(self.buildToolResponse(callId: callId, name: callName, result: result))
+        self.inFlightTasks.removeValue(forKey: callId)
+      }
+      inFlightTasks[callId] = task
+      return
+    }
+
     if LocalCalendarTools.toolNames.contains(callName) {
       let task = Task { @MainActor in
         let result = await LocalCalendarTools.shared.handle(name: callName, args: call.args)

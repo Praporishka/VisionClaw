@@ -90,6 +90,43 @@ struct StreamSessionView: View {
     .onDisappear {
       UIApplication.shared.isIdleTimerDisabled = false
     }
+    .onReceive(CallCommands.shared.startRequests) { _ in
+      Task {
+        if !viewModel.isStreaming {
+          if captureSource == .glasses {
+            await viewModel.handleStartStreaming()
+          } else {
+            await viewModel.handleStartIPhone()
+          }
+        }
+        if !geminiVM.isGeminiActive, GeminiConfig.isConfigured {
+          await geminiVM.startSession()
+        }
+      }
+    }
+    .onReceive(CallCommands.shared.toggleRequests) { _ in
+      Task {
+        if geminiVM.isGeminiActive {
+          geminiVM.stopSession()
+        } else {
+          if !viewModel.isStreaming {
+            if captureSource == .glasses {
+              await viewModel.handleStartStreaming()
+            } else {
+              await viewModel.handleStartIPhone()
+            }
+          }
+          if GeminiConfig.isConfigured {
+            await geminiVM.startSession()
+          }
+        }
+      }
+    }
+    .onReceive(CallCommands.shared.endRequests) { _ in
+      if geminiVM.isGeminiActive {
+        geminiVM.stopSession()
+      }
+    }
     .alert("Ошибка", isPresented: $viewModel.showError) {
       Button("ОК") {
         viewModel.dismissError()

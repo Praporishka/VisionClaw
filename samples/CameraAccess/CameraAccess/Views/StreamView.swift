@@ -53,6 +53,15 @@ struct StreamView: View {
               .background(.black.opacity(0.35), in: Capsule())
               .padding(.leading, 16)
           }
+          if geminiVM.isReconnecting {
+            Text("РЕКОННЕКТ...")
+              .font(.system(.footnote, design: .monospaced).weight(.bold))
+              .foregroundStyle(.cyan)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 6)
+              .background(.black.opacity(0.45), in: Capsule())
+              .padding(.leading, 16)
+          }
           if let ms = geminiVM.lastVoiceToVoiceMs {
             Text(String(format: "%.1fs", Double(ms) / 1000))
               .font(.system(.footnote, design: .monospaced).weight(.semibold))

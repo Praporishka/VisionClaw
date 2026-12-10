@@ -222,12 +222,19 @@ class GeminiLiveService: ObservableObject {
     if SettingsManager.shared.webSearchEnabled {
       toolsArray.insert(["googleSearch": [:] as [String: Any]], at: 0)
     }
+    let fullInstruction = [
+      GeminiConfig.systemInstruction,
+      MemoryStore.shared.buildSystemContextBlock()
+    ]
+    .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    .joined(separator: "\n\n---\n\n")
+
     var setupPayload: [String: Any] = [
       "model": GeminiConfig.model,
       "generationConfig": generationConfig,
       "systemInstruction": [
         "parts": [
-          ["text": GeminiConfig.systemInstruction]
+          ["text": fullInstruction]
         ]
       ],
       "tools": toolsArray,
@@ -239,13 +246,10 @@ class GeminiLiveService: ObservableObject {
           "silenceDurationMs": 260,
           "prefixPaddingMs": 40
         ],
-        "activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
-        "turnCoverage": "TURN_INCLUDES_ALL_INPUT"
+        "activityHandling": "START_OF_ACTIVITY_INTERRUPTS"
       ],
       "contextWindowCompression": [
-        "slidingWindow": [
-          "targetTokens": 80000
-        ]
+        "slidingWindow": [:] as [String: Any]
       ],
       "inputAudioTranscription": [:] as [String: Any],
       "outputAudioTranscription": [:] as [String: Any]

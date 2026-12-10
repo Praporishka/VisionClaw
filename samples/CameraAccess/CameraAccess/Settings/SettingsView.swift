@@ -50,9 +50,12 @@ struct SettingsView: View {
   @State private var speakerOutputEnabled: Bool = false
   @State private var videoStreamingEnabled: Bool = true
   @State private var webSearchEnabled: Bool = false
+  @State private var conversationMemoryEnabled: Bool = true
+  @State private var autoReconnectEnabled: Bool = true
   @State private var proactiveNotificationsEnabled: Bool = false
   @State private var showResetConfirmation = false
   @State private var gatewayStatus: GatewayStatus = .checking
+  @ObservedObject private var memoryStore = MemoryStore.shared
 
   @AppStorage(CaptureSource.defaultsKey) private var captureSourceRaw = CaptureSource.glasses.rawValue
   @AppStorage(VoiceEngine.defaultsKey) private var voiceEngineRaw = VoiceEngine.fast.rawValue
@@ -74,7 +77,7 @@ struct SettingsView: View {
 
         Section(header: Text("Модель и Голос"), footer: Text(voiceEngineRaw == VoiceEngine.fast.rawValue
           ? "Быстрый (Gemini 3.8 Live): минимальная задержка ответа. Изменения голоса и модели применятся при следующем нажатии зелёной трубки."
-          : "Живой (Gemini 2.5 Native Audio): эмоциональная интонация, запасной движок, если 3.8 недоступен.")) {
+          : "Живой (Gemini 2.5 Native Audio): эмоциональная интонация, запасной движок.")) {
           Picker("Движок", selection: $voiceEngineRaw) {
             ForEach(VoiceEngine.allCases, id: \.rawValue) { engine in
               Text(engine.label).tag(engine.rawValue)
@@ -89,21 +92,50 @@ struct SettingsView: View {
           }
         }
 
+        Section(header: Text("Память, История и Стабильность"), footer: Text(
+          "ИИ запоминает заметки навсегда («Запомни, что...»), сохраняет нить разговора между звонками и тихо переподключается за 0.6 сек при скачках LTE/VPN."
+        )) {
+          NavigationLink {
+            MemorySettingsView()
+          } label: {
+            HStack {
+              Label("Память и История диалогов", systemImage: "brain.head.profile")
+              Spacer()
+              Text("\(memoryStore.savedFacts.count) зап.")
+                .foregroundColor(.secondary)
+            }
+          }
+
+          Toggle("Помнить прошлые диалоги", isOn: $conversationMemoryEnabled)
+          Toggle("Бесшовный авто-реконнект", isOn: $autoReconnectEnabled)
+        }
+
         Section(header: Text("Скорость и Интернет"), footer: Text(
-          "Когда «Поиск в Google» выключен, ИИ отвечает в 2–3 раза быстрее (~0.5–1 сек) сразу по картинке с очков. Включайте его, когда нужны свежие новости, цены или факты из интернета (применится при следующем звонке)."
+          "Когда «Поиск в Google» выключен, ИИ отвечает в 2–3 раза быстрее (~0.5–1 сек) сразу по картинке с очков. Включайте его, когда нужны свежие новости, цены или поиск мест рядом."
         )) {
           Toggle("Поиск в Google (Web Search)", isOn: $webSearchEnabled)
         }
 
-        Section(header: Text("Характер и Системный промпт"), footer: Text("Опишите характер, имя, манеру речи и любые инструкции для ИИ. Вступает в силу при следующем звонке.")) {
+        Section(header: Text("Быстрые режимы и Системный промпт"), footer: Text("Выберите готовый профиль в 1 тап (Помощник, Переводчик, Автомеханик, Шпаргалка) или напишите свой характер ИИ.")) {
+          Menu {
+            ForEach(AssistantPreset.allCases) { preset in
+              Button(preset.title) {
+                geminiSystemPrompt = preset.prompt
+              }
+            }
+          } label: {
+            HStack {
+              Label("Выбрать готовый режим (Роль)", systemImage: "sparkles")
+              Spacer()
+              Image(systemName: "chevron.up.chevron.down")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            }
+          }
+
           TextEditor(text: $geminiSystemPrompt)
             .font(.system(.body))
             .frame(minHeight: 160)
-
-          Button("Загрузить стандартный русский промпт") {
-            geminiSystemPrompt = GeminiConfig.defaultSystemInstruction
-          }
-          .font(.footnote)
         }
 
         Section(header: Text("Ключ Gemini API"), footer: Text("Бесплатный ключ из Google AI Studio (aistudio.google.com/apikey).")) {
@@ -118,7 +150,7 @@ struct SettingsView: View {
           }
         }
 
-        Section(header: Text("Звук и Видео"), footer: Text("«Динамик iPhone» выводит голос ИИ через громкую связь телефона вместо дужек очков. Отключение видеострима экономит заряд очков (останется только голос).")) {
+        Section(header: Text("Звук и Видео"), footer: Text("«Динамик iPhone» выводит голос ИИ через громкую связь телефона вместо дужек очков. Для запуска кнопкой Action Button: Настройки iPhone → Кнопка действия → Быстрая команда → VisionClaw.")) {
           Toggle("Звук через динамик iPhone", isOn: $speakerOutputEnabled)
           Toggle("Передача видео с камеры", isOn: $videoStreamingEnabled)
         }
@@ -275,6 +307,8 @@ struct SettingsView: View {
     speakerOutputEnabled = settings.speakerOutputEnabled
     videoStreamingEnabled = settings.videoStreamingEnabled
     webSearchEnabled = settings.webSearchEnabled
+    conversationMemoryEnabled = settings.conversationMemoryEnabled
+    autoReconnectEnabled = settings.autoReconnectEnabled
     proactiveNotificationsEnabled = settings.proactiveNotificationsEnabled
   }
 
@@ -293,6 +327,8 @@ struct SettingsView: View {
     settings.speakerOutputEnabled = speakerOutputEnabled
     settings.videoStreamingEnabled = videoStreamingEnabled
     settings.webSearchEnabled = webSearchEnabled
+    settings.conversationMemoryEnabled = conversationMemoryEnabled
+    settings.autoReconnectEnabled = autoReconnectEnabled
     settings.proactiveNotificationsEnabled = proactiveNotificationsEnabled
   }
 }

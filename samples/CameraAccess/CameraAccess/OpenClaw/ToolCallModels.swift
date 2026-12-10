@@ -91,12 +91,95 @@ enum ToolDeclarations {
   /// `listCalendarEvents` / `createCalendarEvent` stay defined for the
   /// on-device path; add them back here to switch EventKit back on.
   static func allDeclarations() -> [[String: Any]] {
+    var tools: [[String: Any]] = [
+      lookCloselyDeclaration,
+      saveMemoryDeclaration,
+      deleteMemoryDeclaration,
+      copyToClipboardDeclaration,
+      getCurrentLocationDeclaration,
+      startTimerDeclaration,
+      listCalendarEvents,
+      createCalendarEvent,
+      createReminder
+    ]
     if GeminiConfig.isAgentConfigured {
-      return [execute, lookCloselyDeclaration, createReminder]
-    } else {
-      return [lookCloselyDeclaration, listCalendarEvents, createCalendarEvent, createReminder]
+      tools.insert(execute, at: 0)
     }
+    return tools
   }
+
+  static let saveMemoryDeclaration: [String: Any] = [
+    "name": "save_memory",
+    "description": "Сохранить важный факт, заметку, код, место парковки или предпочтение пользователя в постоянную память на iPhone, чтобы помнить это во всех следующих разговорах.",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "fact": [
+          "type": "string",
+          "description": "Чёткая формулировка факта для запоминания, например: 'Машина припаркована на уровне -2, место Б-14'."
+        ]
+      ],
+      "required": ["fact"]
+    ] as [String: Any]
+  ]
+
+  static let deleteMemoryDeclaration: [String: Any] = [
+    "name": "delete_memory",
+    "description": "Удалить устаревший факт из постоянной памяти на iPhone по ключевому слову.",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "query": [
+          "type": "string",
+          "description": "Ключевое слово или фраза для удаления из памяти."
+        ]
+      ],
+      "required": ["query"]
+    ] as [String: Any]
+  ]
+
+  static let copyToClipboardDeclaration: [String: Any] = [
+    "name": "copy_to_clipboard",
+    "description": "Скопировать текст (пароль Wi-Fi, номер телефона, артикул, перевод, ссылку или код с экрана/этикетки) прямо в буфер обмена iPhone.",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "text": [
+          "type": "string",
+          "description": "Точный текст для копирования в буфер обмена."
+        ]
+      ],
+      "required": ["text"]
+    ] as [String: Any]
+  ]
+
+  static let getCurrentLocationDeclaration: [String: Any] = [
+    "name": "get_current_location",
+    "description": "Узнать текущую улицу, город, адрес и точные GPS-координаты пользователя с его iPhone. Используй для вопросов 'где я нахожусь', 'какая это улица', 'что интересного рядом', 'запомни это место'.",
+    "parameters": [
+      "type": "object",
+      "properties": [:] as [String: Any]
+    ] as [String: Any]
+  ]
+
+  static let startTimerDeclaration: [String: Any] = [
+    "name": "start_timer",
+    "description": "Запустить таймер обратного отсчёта на iPhone со звуковым уведомлением в очки (например, для готовки, спорта или дел).",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "seconds": [
+          "type": "integer",
+          "description": "Длительность таймера в секундах (например, 300 для 5 минут)."
+        ],
+        "label": [
+          "type": "string",
+          "description": "Название таймера, например 'Паста' или 'Перерыв'."
+        ]
+      ],
+      "required": ["seconds"]
+    ] as [String: Any]
+  ]
 
   /// The ambient stream is one downscaled, compressed frame per second -- enough
   /// to know a receipt is being held up, not enough to read its line items. This
@@ -118,10 +201,8 @@ enum ToolDeclarations {
           "type": "string",
           "description": "What detail you are trying to read or identify, e.g. 'the total on the receipt'."
         ]
-      ],
-      "required": [] as [String]
-    ] as [String: Any],
-    "behavior": "BLOCKING"
+      ]
+    ] as [String: Any]
   ]
 
   static let execute: [String: Any] = [
@@ -136,8 +217,7 @@ enum ToolDeclarations {
         ]
       ],
       "required": ["task"]
-    ] as [String: Any],
-    "behavior": "BLOCKING"
+    ] as [String: Any]
   ]
 
   // MARK: - On-device tools (EventKit)
@@ -154,10 +234,8 @@ enum ToolDeclarations {
           "type": "integer",
           "description": "How many days ahead to look. 1 = today and tomorrow. Defaults to 1."
         ]
-      ],
-      "required": [] as [String]
-    ] as [String: Any],
-    "behavior": "BLOCKING"
+      ]
+    ] as [String: Any]
   ]
 
   static let createCalendarEvent: [String: Any] = [
@@ -175,8 +253,7 @@ enum ToolDeclarations {
         "location": ["type": "string", "description": "Optional location."]
       ],
       "required": ["title", "start"]
-    ] as [String: Any],
-    "behavior": "BLOCKING"
+    ] as [String: Any]
   ]
 
   static let createReminder: [String: Any] = [
@@ -189,7 +266,6 @@ enum ToolDeclarations {
         "due": ["type": "string", "description": "Optional due time in ISO 8601 with offset."]
       ],
       "required": ["title"]
-    ] as [String: Any],
-    "behavior": "BLOCKING"
+    ] as [String: Any]
   ]
 }

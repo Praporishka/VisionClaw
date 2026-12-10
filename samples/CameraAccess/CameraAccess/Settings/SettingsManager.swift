@@ -96,6 +96,8 @@ final class SettingsManager {
     case videoStreamingEnabled
     case proactiveNotificationsEnabled
     case webSearchEnabled
+    case conversationMemoryEnabled
+    case autoReconnectEnabled
   }
 
   private init() {}
@@ -124,6 +126,16 @@ final class SettingsManager {
   var webSearchEnabled: Bool {
     get { defaults.object(forKey: Key.webSearchEnabled.rawValue) as? Bool ?? false }
     set { defaults.set(newValue, forKey: Key.webSearchEnabled.rawValue) }
+  }
+
+  var conversationMemoryEnabled: Bool {
+    get { defaults.object(forKey: Key.conversationMemoryEnabled.rawValue) as? Bool ?? true }
+    set { defaults.set(newValue, forKey: Key.conversationMemoryEnabled.rawValue) }
+  }
+
+  var autoReconnectEnabled: Bool {
+    get { defaults.object(forKey: Key.autoReconnectEnabled.rawValue) as? Bool ?? true }
+    set { defaults.set(newValue, forKey: Key.autoReconnectEnabled.rawValue) }
   }
 
   // MARK: - OpenClaw
@@ -217,7 +229,8 @@ final class SettingsManager {
     for key in [Key.geminiAPIKey, .geminiSystemPrompt, .agentBackend, .openClawHost, .openClawPort,
                 .openClawHookToken, .openClawGatewayToken, .cloudGatewayURL, .cloudGatewayToken,
                 .speakerOutputEnabled, .videoStreamingEnabled,
-                .proactiveNotificationsEnabled, .webSearchEnabled] {
+                .proactiveNotificationsEnabled, .webSearchEnabled,
+                .conversationMemoryEnabled, .autoReconnectEnabled] {
       defaults.removeObject(forKey: key.rawValue)
     }
     defaults.removeObject(forKey: GeminiVoice.defaultsKey)

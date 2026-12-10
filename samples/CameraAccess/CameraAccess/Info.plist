@@ -82,7 +82,9 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>This app reads and adds calendar events so the assistant can answer questions about your schedule and create events when you ask.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>This app creates reminders when you ask the assistant to remind you about something.</string>
+	<string>Приложение создаёт напоминания по вашей голосовой просьбе.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Геолокация позволяет ИИ отвечать, на какой улице вы находитесь и что интересного есть рядом.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
