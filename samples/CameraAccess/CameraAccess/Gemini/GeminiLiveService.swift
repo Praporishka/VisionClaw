@@ -197,6 +197,9 @@ class GeminiLiveService: ObservableObject {
         ],
         "tools": [
           [
+            "googleSearch": [:] as [String: Any]
+          ],
+          [
             "functionDeclarations": ToolDeclarations.allDeclarations()
           ]
         ],

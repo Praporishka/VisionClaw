@@ -91,7 +91,11 @@ enum ToolDeclarations {
   /// `listCalendarEvents` / `createCalendarEvent` stay defined for the
   /// on-device path; add them back here to switch EventKit back on.
   static func allDeclarations() -> [[String: Any]] {
-    return [execute, lookCloselyDeclaration, createReminder]
+    if GeminiConfig.isAgentConfigured {
+      return [execute, lookCloselyDeclaration, createReminder]
+    } else {
+      return [lookCloselyDeclaration, listCalendarEvents, createCalendarEvent, createReminder]
+    }
   }
 
   /// The ambient stream is one downscaled, compressed frame per second -- enough

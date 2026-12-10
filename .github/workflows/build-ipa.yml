@@ -1,0 +1,58 @@
+name: Build VisionClaw IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - standalone-gemini
+      - main
+
+jobs:
+  build-ipa:
+    name: Build VisionClaw Unsigned IPA
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create Secrets.swift
+        working-directory: samples/CameraAccess
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          cp CameraAccess/Secrets.swift.example CameraAccess/Secrets.swift
+          if [ -n "$GEMINI_KEY" ]; then
+            sed -i '' "s|YOUR_GEMINI_API_KEY|$GEMINI_KEY|g" CameraAccess/Secrets.swift
+          fi
+
+      - name: Build iOS App (Unsigned for Sideloadly / AltStore)
+        working-directory: samples/CameraAccess
+        env:
+          META_ID: ${{ secrets.META_APP_ID }}
+          META_TOKEN: ${{ secrets.META_CLIENT_TOKEN }}
+        run: |
+          xcodebuild build \
+            -project CameraAccess.xcodeproj \
+            -scheme CameraAccess \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            META_APP_ID="${META_ID}" \
+            CLIENT_TOKEN="${META_TOKEN}"
+
+      - name: Package .ipa
+        working-directory: samples/CameraAccess
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry VisionClaw.ipa Payload
+
+      - name: Upload VisionClaw.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: VisionClaw-IPA
+          path: samples/CameraAccess/VisionClaw.ipa

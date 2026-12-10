@@ -125,7 +125,7 @@ final class SettingsManager {
   var captureSource: CaptureSource {
     get {
       guard let raw = defaults.string(forKey: CaptureSource.defaultsKey),
-            let source = CaptureSource(rawValue: raw) else { return .iPhoneCamera }
+            let source = CaptureSource(rawValue: raw) else { return .glasses }
       return source
     }
     set { defaults.set(newValue.rawValue, forKey: CaptureSource.defaultsKey) }

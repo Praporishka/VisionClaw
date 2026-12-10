@@ -57,7 +57,7 @@ struct SettingsView: View {
   @State private var gatewayStatus: GatewayStatus = .checking
   // Applies immediately rather than on Save: the root view observes the same
   // key and swaps the capture pipeline live.
-  @AppStorage(CaptureSource.defaultsKey) private var captureSourceRaw = CaptureSource.iPhoneCamera.rawValue
+  @AppStorage(CaptureSource.defaultsKey) private var captureSourceRaw = CaptureSource.glasses.rawValue
   @AppStorage(VoiceEngine.defaultsKey) private var voiceEngineRaw = VoiceEngine.natural.rawValue
 
   var body: some View {
