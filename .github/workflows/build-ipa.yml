@@ -9,8 +9,12 @@ on:
 
 jobs:
   build-ipa:
-    name: Build VisionClaw Unsigned IPA
-    runs-on: macos-15
+    name: Build VisionClaw Unsigned IPA (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,5 +58,5 @@ jobs:
       - name: Upload VisionClaw.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: VisionClaw-IPA
+          name: VisionClaw-IPA-${{ matrix.runner }}
           path: samples/CameraAccess/VisionClaw.ipa
