@@ -10,7 +10,7 @@ on:
 jobs:
   build-ipa:
     name: Build VisionClaw Unsigned IPA
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
