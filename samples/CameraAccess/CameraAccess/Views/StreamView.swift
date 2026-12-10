@@ -179,7 +179,7 @@ struct StreamView: View {
       }
     }
     // Gemini error alert
-    .alert("AI Assistant", isPresented: Binding(
+    .alert("ИИ-ассистент", isPresented: Binding(
       get: { geminiVM.errorMessage != nil },
       set: { if !$0 { geminiVM.errorMessage = nil } }
     )) {
@@ -204,7 +204,7 @@ struct ControlsView: View {
       // that means something, and closing the app releases the camera.
       if viewModel.streamingMode == .glasses {
         CustomButton(
-          title: "Stop streaming",
+          title: "Стоп стрим",
           style: .destructive,
           isDisabled: false
         ) {

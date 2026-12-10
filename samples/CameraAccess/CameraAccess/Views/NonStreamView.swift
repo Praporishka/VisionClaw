@@ -31,10 +31,10 @@ struct NonStreamView: View {
         HStack {
           Spacer()
           Menu {
-            Button("Settings") {
+            Button("Настройки") {
               showSettings = true
             }
-            Button("Disconnect", role: .destructive) {
+            Button("Отключить очки", role: .destructive) {
               wearablesVM.disconnectGlasses()
             }
             .disabled(wearablesVM.registrationState != .registered)
@@ -57,11 +57,11 @@ struct NonStreamView: View {
             .aspectRatio(contentMode: .fit)
             .frame(width: 120)
 
-          Text("Stream Your Glasses Camera")
+          Text("Камера очков Ray-Ban Meta")
             .font(.system(size: 20, weight: .semibold))
             .foregroundColor(.white)
 
-          Text("Tap the Start streaming button to stream video from your glasses or use the camera button to take a photo from your glasses.")
+          Text("Наденьте очки (раскройте дужки) и нажмите «Начать стрим», чтобы включить зрение и голосовой ИИ.")
             .font(.system(size: 15))
             .multilineTextAlignment(.center)
             .foregroundColor(.white)
@@ -77,7 +77,7 @@ struct NonStreamView: View {
             .foregroundColor(.white.opacity(0.7))
             .frame(width: 16, height: 16)
 
-          Text("Waiting for an active device")
+          Text("Ожидание активных очков (наденьте их)")
             .font(.system(size: 14))
             .foregroundColor(.white.opacity(0.7))
         }
@@ -86,16 +86,16 @@ struct NonStreamView: View {
 
         // Resolution picker (glasses mode only)
         VStack(spacing: 4) {
-          Text("Resolution")
+          Text("Качество видеопотока")
             .font(.system(size: 13))
             .foregroundColor(.white.opacity(0.6))
-          Picker("Resolution", selection: Binding(
+          Picker("Качество", selection: Binding(
             get: { viewModel.selectedResolution },
             set: { viewModel.updateResolution($0) }
           )) {
-            Text("Low").tag(StreamingResolution.low)
-            Text("Med").tag(StreamingResolution.medium)
-            Text("High").tag(StreamingResolution.high)
+            Text("Низкое").tag(StreamingResolution.low)
+            Text("Среднее").tag(StreamingResolution.medium)
+            Text("Высокое").tag(StreamingResolution.high)
           }
           .pickerStyle(.segmented)
           Text(viewModel.resolutionLabel)
@@ -105,7 +105,7 @@ struct NonStreamView: View {
         .padding(.bottom, 12)
 
         CustomButton(
-          title: "Use iPhone camera instead",
+          title: "Переключить на камеру iPhone",
           style: .secondary,
           isDisabled: false
         ) {
@@ -113,7 +113,7 @@ struct NonStreamView: View {
         }
 
         CustomButton(
-          title: "Start streaming",
+          title: "Начать стрим",
           style: .primary,
           isDisabled: !viewModel.hasActiveDevice
         ) {
@@ -145,28 +145,28 @@ struct GettingStartedSheetView: View {
 
   var body: some View {
     VStack(spacing: 24) {
-      Text("Getting started")
+      Text("Начало работы")
         .font(.system(size: 18, weight: .semibold))
         .foregroundColor(.primary)
 
       VStack(spacing: 12) {
         TipItemView(
           resource: .videoIcon,
-          text: "First, Camera Access needs permission to use your glasses camera."
+          text: "Разрешите доступ к камере очков в приложении Meta AI."
         )
         TipItemView(
           resource: .tapIcon,
-          text: "Capture photos by tapping the camera button."
+          text: "Делайте снимки кнопкой камеры на экране или просите ИИ прочитать мелкий текст."
         )
         TipItemView(
           resource: .smartGlassesIcon,
-          text: "The capture LED lets others know when you're capturing content or going live."
+          text: "Светодиод на очках показывает окружающим, что камера активна."
         )
       }
       .padding(.bottom, 16)
 
       CustomButton(
-        title: "Continue",
+        title: "Продолжить",
         style: .primary,
         isDisabled: false
       ) {

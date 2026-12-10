@@ -3,8 +3,9 @@ import Foundation
 enum GeminiConfig {
   static let websocketBaseURL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
   static var model: String { SettingsManager.shared.voiceEngine.modelPath }
-  /// thinkingConfig is a native-audio feature; the half-cascade model rejects it.
-  static var supportsThinkingConfig: Bool { model.contains("native-audio") }
+  static var voiceName: String { SettingsManager.shared.geminiVoice.rawValue }
+  /// thinkingBudget: 0 is supported on 2.5 native-audio models; 3.8-live defaults to fast minimal latency out of the box.
+  static var supportsThinkingBudgetZero: Bool { model.contains("native-audio") }
 
   static let inputAudioSampleRate: Double = 16000
   static let outputAudioSampleRate: Double = 24000
@@ -12,24 +13,22 @@ enum GeminiConfig {
   static let audioBitsPerSample: UInt32 = 16
 
   static let videoFrameInterval: TimeInterval = 1.0
-  // Ambient frames stay cheap; they exist to tell the model roughly what is in
-  // front of the user, once a second.
-  static let videoJPEGQuality: CGFloat = 0.6
-  /// Quality for a deliberate still. Thin glyphs are exactly what JPEG discards
-  /// first, so anything meant to be *read* is encoded near-lossless -- one frame
-  /// at 0.95 costs less than a second of ambient streaming.
-  static let stillJPEGQuality: CGFloat = 0.95
+  // Lightweight frame size & JPEG quality for ultra-low VPN latency
+  static let videoMaxDimension: CGFloat = 640
+  static let videoJPEGQuality: CGFloat = 0.5
+  /// Full resolution when reading fine print via look_closely
+  static let stillJPEGQuality: CGFloat = 0.92
 
   static var systemInstruction: String { SettingsManager.shared.geminiSystemPrompt }
 
   static let defaultSystemInstruction = """
-    You are a smart, helpful real-time AI assistant for someone wearing Meta Ray-Ban smart glasses. You can see through their camera and have a natural voice conversation (including fluent Russian and English — reply in the language the user speaks). Keep responses concise, conversational, and natural for voice playback.
+    Ты — умный, быстрый голосовой ИИ-ассистент в очках Ray-Ban Meta. Ты видишь мир глазами пользователя через камеру очков и общаешься с ним голосом в реальном времени.
+    Всегда отвечай на русском языке (если пользователь сам не попросит другой язык), коротко, живо и по делу — 1–3 предложения без лишней воды, списков и формальностей, как живой собеседник.
 
-    TOOLS AVAILABLE ON THIS IPHONE:
-    - look_closely: Capture a sharp full-resolution photo whenever you need to read text, labels, screens, receipts, prices, or fine details that look blurry in the 1fps live preview.
-    - googleSearch: Search the live web for current facts, news, prices, places, reviews, or anything you aren't sure about.
-    - list_calendar_events / create_calendar_event: Read or add events directly in the user's iPhone Calendar.
-    - create_reminder: Add reminders directly to the user's iPhone Reminders app.
+    ТВОИ ИНСТРУМЕНТЫ НА IPHONE:
+    - look_closely: делает чёткий HD-снимок с очков — вызывай сразу, если нужно прочитать мелкий текст, ценник, экран, чек или документ.
+    - list_calendar_events / create_calendar_event: просмотр и добавление встреч в Календарь iPhone.
+    - create_reminder: создание напоминаний в стандартном приложении «Напоминания» на iPhone.
     """
 
   // User-configurable values (Settings screen overrides, falling back to Secrets.swift)
@@ -58,7 +57,6 @@ enum GeminiConfig {
 
   static var agentBackend: AgentBackend { SettingsManager.shared.agentBackend }
 
-  /// Base URL of the active agent backend, scheme included.
   static var agentBaseURL: String {
     switch agentBackend {
     case .selfHosted: return "\(openClawHost):\(openClawPort)"
@@ -80,9 +78,6 @@ enum GeminiConfig {
     case .cloud:
       let url = SettingsManager.shared.cloudGatewayURL
       let token = SettingsManager.shared.cloudGatewayToken
-      // An unfilled Secrets.swift.example placeholder is not empty, so without
-      // this a fresh clone reports "configured" and then fails with a 401 that
-      // looks like a server problem rather than a missing token.
       return !url.isEmpty && url.hasPrefix("http") && !token.isEmpty && !token.hasPrefix("YOUR_")
     }
   }

@@ -48,25 +48,25 @@ struct HomeScreenView: View {
         VStack(spacing: 12) {
           HomeTipItemView(
             resource: .smartGlassesIcon,
-            title: "Video Capture",
-            text: "Record videos directly from your glasses, from your point of view."
+            title: "Зрение от первого лица",
+            text: "Транслируйте видео с камеры очков напрямую в голосовой ИИ в реальном времени."
           )
           HomeTipItemView(
             resource: .soundIcon,
-            title: "Open-Ear Audio",
-            text: "Hear notifications while keeping your ears open to the world around you."
+            title: "Звук с открытыми ушами",
+            text: "Общайтесь с ассистентом голосом через динамики и микрофоны очков."
           )
           HomeTipItemView(
             resource: .walkingIcon,
-            title: "Enjoy On-the-Go",
-            text: "Stay hands-free while you move through your day. Move freely, stay connected."
+            title: "Свободные руки",
+            text: "Уберите iPhone в карман — ИИ видит то же, что и вы, на ходу."
           )
         }
 
         Spacer()
 
         VStack(spacing: 20) {
-          Text("You'll be redirected to the Meta AI app to confirm your connection.")
+          Text("Откроется приложение Meta AI для подтверждения доступа к очкам.")
             .font(.system(size: 14))
             .foregroundColor(.gray)
             .multilineTextAlignment(.center)
@@ -74,7 +74,7 @@ struct HomeScreenView: View {
             .padding(.horizontal, 12)
 
           CustomButton(
-            title: viewModel.registrationState == .registering ? "Connecting..." : "Connect my glasses",
+            title: viewModel.registrationState == .registering ? "Подключение..." : "Подключить очки",
             style: .primary,
             isDisabled: viewModel.registrationState == .registering
           ) {
@@ -82,7 +82,7 @@ struct HomeScreenView: View {
           }
 
           CustomButton(
-            title: "Use iPhone camera instead",
+            title: "Использовать камеру iPhone",
             style: .secondary,
             isDisabled: false
           ) {

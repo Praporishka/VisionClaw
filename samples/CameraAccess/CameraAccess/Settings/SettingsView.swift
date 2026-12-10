@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Reachability of the hosted gateway, resolved by an actual authenticated
-/// request. "Configured" and "working" are different things -- a wrong token
-/// looks identical to a correct one until something calls the server.
 enum GatewayStatus: Equatable {
   case checking
   case ready
@@ -19,14 +16,14 @@ private struct GatewayStatusLabel: View {
     case .checking:
       ProgressView()
     case .ready:
-      Label("Connected", systemImage: "checkmark.circle.fill")
+      Label("Подключено", systemImage: "checkmark.circle.fill")
         .foregroundStyle(.green)
         .labelStyle(.titleAndIcon)
     case .notConfigured:
-      Text("Not set up")
+      Text("Не настроено")
         .foregroundStyle(.secondary)
     case .unauthorized:
-      Label("Token rejected", systemImage: "exclamationmark.triangle.fill")
+      Label("Токен отклонён", systemImage: "exclamationmark.triangle.fill")
         .foregroundStyle(.orange)
         .labelStyle(.titleAndIcon)
     case .unreachable(let why):
@@ -52,21 +49,22 @@ struct SettingsView: View {
   @State private var geminiSystemPrompt: String = ""
   @State private var speakerOutputEnabled: Bool = false
   @State private var videoStreamingEnabled: Bool = true
-  @State private var proactiveNotificationsEnabled: Bool = true
+  @State private var webSearchEnabled: Bool = false
+  @State private var proactiveNotificationsEnabled: Bool = false
   @State private var showResetConfirmation = false
   @State private var gatewayStatus: GatewayStatus = .checking
-  // Applies immediately rather than on Save: the root view observes the same
-  // key and swaps the capture pipeline live.
+
   @AppStorage(CaptureSource.defaultsKey) private var captureSourceRaw = CaptureSource.glasses.rawValue
-  @AppStorage(VoiceEngine.defaultsKey) private var voiceEngineRaw = VoiceEngine.natural.rawValue
+  @AppStorage(VoiceEngine.defaultsKey) private var voiceEngineRaw = VoiceEngine.fast.rawValue
+  @AppStorage(GeminiVoice.defaultsKey) private var geminiVoiceRaw = GeminiVoice.puck.rawValue
 
   var body: some View {
     NavigationView {
       Form {
-        Section(header: Text("Camera"), footer: Text(captureSourceRaw == CaptureSource.glasses.rawValue
-          ? "Streams from your Meta glasses. Connecting them happens on the main screen."
-          : "Uses this phone's camera. The app opens straight into it, with voice ready.")) {
-          Picker("Source", selection: $captureSourceRaw) {
+        Section(header: Text("Камера"), footer: Text(captureSourceRaw == CaptureSource.glasses.rawValue
+          ? "Видео идёт с ваших очков Ray-Ban Meta. Подключение к очкам — на главном экране."
+          : "Используется камера самого iPhone (удобно для теста без очков).")) {
+          Picker("Источник", selection: $captureSourceRaw) {
             ForEach(CaptureSource.allCases, id: \.rawValue) { source in
               Text(source.label).tag(source.rawValue)
             }
@@ -74,50 +72,75 @@ struct SettingsView: View {
           .pickerStyle(.segmented)
         }
 
-        Section(header: Text("Voice"), footer: Text(voiceEngineRaw == VoiceEngine.fast.rawValue
-          ? "Fast: lower response latency, standard voice. Takes effect the next time voice connects."
-          : "Natural: the most lifelike voice, slower to start speaking. Takes effect the next time voice connects.")) {
-          Picker("Engine", selection: $voiceEngineRaw) {
+        Section(header: Text("Модель и Голос"), footer: Text(voiceEngineRaw == VoiceEngine.fast.rawValue
+          ? "Быстрый (Gemini 3.8 Live): минимальная задержка ответа. Изменения голоса и модели применятся при следующем нажатии зелёной трубки."
+          : "Живой (Gemini 2.5 Native Audio): эмоциональная интонация, запасной движок, если 3.8 недоступен.")) {
+          Picker("Движок", selection: $voiceEngineRaw) {
             ForEach(VoiceEngine.allCases, id: \.rawValue) { engine in
               Text(engine.label).tag(engine.rawValue)
             }
           }
           .pickerStyle(.segmented)
-        }
 
-        Section(header: Text("Action Agent"), footer: Text(selectedBackend == .cloud
-          ? "Runs in the cloud. Nothing to install, and it keeps working when your computer is asleep."
-          : "Runs on your own machine. Requires OpenClaw installed and running, and stops when that machine sleeps.")) {
-          Picker("Backend", selection: $selectedBackend) {
-            ForEach(AgentBackend.allCases, id: \.self) { backend in
-              Text(backend.rawValue).tag(backend)
+          Picker("Тембр голоса", selection: $geminiVoiceRaw) {
+            ForEach(GeminiVoice.allCases, id: \.rawValue) { voice in
+              Text(voice.label).tag(voice.rawValue)
             }
           }
-          .pickerStyle(.segmented)
         }
 
-        if selectedBackend == .cloud {
-          Section {
-            HStack {
-              Text("Status")
-              Spacer()
-              GatewayStatusLabel(status: gatewayStatus)
-            }
+        Section(header: Text("Скорость и Интернет"), footer: Text(
+          "Когда «Поиск в Google» выключен, ИИ отвечает в 2–3 раза быстрее (~0.5–1 сек) сразу по картинке с очков. Включайте его, когда нужны свежие новости, цены или факты из интернета (применится при следующем звонке)."
+        )) {
+          Toggle("Поиск в Google (Web Search)", isOn: $webSearchEnabled)
+        }
 
-            NavigationLink("Connected Apps") {
-              ConnectedAppsView()
-            }
+        Section(header: Text("Характер и Системный промпт"), footer: Text("Опишите характер, имя, манеру речи и любые инструкции для ИИ. Вступает в силу при следующем звонке.")) {
+          TextEditor(text: $geminiSystemPrompt)
+            .font(.system(.body))
+            .frame(minHeight: 160)
 
-            NavigationLink("Recent Tasks") {
-              RecentTasksView()
-            }
+          Button("Загрузить стандартный русский промпт") {
+            geminiSystemPrompt = GeminiConfig.defaultSystemInstruction
           }
+          .font(.footnote)
+        }
 
-          // The URL and token ship with working defaults, so most people never
-          // need to see them; surfacing them as primary fields made a configured
-          // setup look like one awaiting setup.
-          Section {
-            DisclosureGroup("Gateway settings") {
+        Section(header: Text("Ключ Gemini API"), footer: Text("Бесплатный ключ из Google AI Studio (aistudio.google.com/apikey).")) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("API Key")
+              .font(.caption)
+              .foregroundColor(.secondary)
+            TextField("Вставьте ключ Gemini API", text: $geminiAPIKey)
+              .autocapitalization(.none)
+              .disableAutocorrection(true)
+              .font(.system(.body, design: .monospaced))
+          }
+        }
+
+        Section(header: Text("Звук и Видео"), footer: Text("«Динамик iPhone» выводит голос ИИ через громкую связь телефона вместо дужек очков. Отключение видеострима экономит заряд очков (останется только голос).")) {
+          Toggle("Звук через динамик iPhone", isOn: $speakerOutputEnabled)
+          Toggle("Передача видео с камеры", isOn: $videoStreamingEnabled)
+        }
+
+        Section(header: Text("Дополнительно (OpenClaw — необязательно)")) {
+          DisclosureGroup("Внешний агент действий") {
+            Picker("Режим", selection: $selectedBackend) {
+              ForEach(AgentBackend.allCases, id: \.self) { backend in
+                Text(backend.label).tag(backend)
+              }
+            }
+            .pickerStyle(.segmented)
+
+            Toggle("Фоновые уведомления агента", isOn: $proactiveNotificationsEnabled)
+
+            if selectedBackend == .cloud {
+              HStack {
+                Text("Статус шлюза")
+                Spacer()
+                GatewayStatusLabel(status: gatewayStatus)
+              }
+
               VStack(alignment: .leading, spacing: 4) {
                 Text("Gateway URL")
                   .font(.caption)
@@ -133,7 +156,37 @@ struct SettingsView: View {
                 Text("Access Token")
                   .font(.caption)
                   .foregroundColor(.secondary)
-                TextField("Your gateway access token", text: $cloudGatewayToken)
+                TextField("Токен доступа", text: $cloudGatewayToken)
+                  .autocapitalization(.none)
+                  .disableAutocorrection(true)
+                  .font(.system(.body, design: .monospaced))
+              }
+            } else {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Host")
+                  .font(.caption)
+                  .foregroundColor(.secondary)
+                TextField("http://your-mac.local", text: $openClawHost)
+                  .autocapitalization(.none)
+                  .disableAutocorrection(true)
+                  .keyboardType(.URL)
+                  .font(.system(.body, design: .monospaced))
+              }
+
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Port")
+                  .font(.caption)
+                  .foregroundColor(.secondary)
+                TextField("18789", text: $openClawPort)
+                  .keyboardType(.numberPad)
+                  .font(.system(.body, design: .monospaced))
+              }
+
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Gateway Token")
+                  .font(.caption)
+                  .foregroundColor(.secondary)
+                TextField("Токен OpenClaw", text: $openClawGatewayToken)
                   .autocapitalization(.none)
                   .disableAutocorrection(true)
                   .font(.system(.body, design: .monospaced))
@@ -142,113 +195,37 @@ struct SettingsView: View {
           }
         }
 
-        if selectedBackend == .selfHosted {
-        Section(header: Text("OpenClaw"), footer: Text("Connect to an OpenClaw gateway running on your Mac for agentic tool-calling.")) {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Host")
-              .font(.caption)
-              .foregroundColor(.secondary)
-            TextField("http://your-mac.local", text: $openClawHost)
-              .autocapitalization(.none)
-              .disableAutocorrection(true)
-              .keyboardType(.URL)
-              .font(.system(.body, design: .monospaced))
-          }
-
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Port")
-              .font(.caption)
-              .foregroundColor(.secondary)
-            TextField("18789", text: $openClawPort)
-              .keyboardType(.numberPad)
-              .font(.system(.body, design: .monospaced))
-          }
-
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Hook Token")
-              .font(.caption)
-              .foregroundColor(.secondary)
-            TextField("Hook token", text: $openClawHookToken)
-              .autocapitalization(.none)
-              .disableAutocorrection(true)
-              .font(.system(.body, design: .monospaced))
-          }
-
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Gateway Token")
-              .font(.caption)
-              .foregroundColor(.secondary)
-            TextField("Gateway auth token", text: $openClawGatewayToken)
-              .autocapitalization(.none)
-              .disableAutocorrection(true)
-              .font(.system(.body, design: .monospaced))
-          }
-        }
-        }
-
-        Section(header: Text("Audio"), footer: Text("Route audio output to the iPhone speaker instead of glasses. Useful for demos where others need to hear.")) {
-          Toggle("Speaker Output", isOn: $speakerOutputEnabled)
-        }
-
-        Section(header: Text("Video"), footer: Text("Disable video streaming to save battery. Audio remains active for voice-only interaction.")) {
-          Toggle("Video Streaming", isOn: $videoStreamingEnabled)
-        }
-
-        Section(header: Text("Notifications"), footer: Text("Speak proactive updates from your agent, such as finished tasks and scheduled reminders.")) {
-          Toggle("Proactive Notifications", isOn: $proactiveNotificationsEnabled)
-        }
-
-        Section(header: Text("System Prompt"), footer: Text("Customize the AI assistant's behavior and personality. Changes take effect on the next Gemini session.")) {
-          TextEditor(text: $geminiSystemPrompt)
-            .font(.system(.body, design: .monospaced))
-            .frame(minHeight: 200)
-        }
-
-
-        Section(header: Text("Gemini API")) {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("API Key")
-              .font(.caption)
-              .foregroundColor(.secondary)
-            TextField("Enter Gemini API key", text: $geminiAPIKey)
-              .autocapitalization(.none)
-              .disableAutocorrection(true)
-              .font(.system(.body, design: .monospaced))
-          }
-        }
-
-
         Section {
-          Button("Reset to Defaults") {
+          Button("Сбросить настройки по умолчанию") {
             showResetConfirmation = true
           }
           .foregroundColor(.red)
         }
       }
-      .navigationTitle("Settings")
+      .navigationTitle("Настройки")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .navigationBarLeading) {
-          Button("Cancel") {
+          Button("Отмена") {
             dismiss()
           }
         }
         ToolbarItem(placement: .navigationBarTrailing) {
-          Button("Save") {
+          Button("Сохранить") {
             save()
             dismiss()
           }
           .fontWeight(.semibold)
         }
       }
-      .alert("Reset Settings", isPresented: $showResetConfirmation) {
-        Button("Reset", role: .destructive) {
+      .alert("Сброс настроек", isPresented: $showResetConfirmation) {
+        Button("Сбросить", role: .destructive) {
           settings.resetAll()
           loadCurrentValues()
         }
-        Button("Cancel", role: .cancel) {}
+        Button("Отмена", role: .cancel) {}
       } message: {
-        Text("This will reset all settings to the values built into the app.")
+        Text("Все настройки (включая введённый API-ключ и промпт) вернутся к исходным значениям.")
       }
       .onAppear {
         loadCurrentValues()
@@ -259,9 +236,6 @@ struct SettingsView: View {
     }
   }
 
-  /// Ask the gateway for something that needs a valid token. /apps is the
-  /// cheapest such route, and distinguishing 401 from a transport failure is
-  /// the whole point -- they need opposite fixes.
   private func refreshGatewayStatus() async {
     guard selectedBackend == .cloud else { return }
     gatewayStatus = .checking
@@ -281,10 +255,10 @@ struct SettingsView: View {
       switch code {
       case 200: gatewayStatus = .ready
       case 401, 403: gatewayStatus = .unauthorized
-      default: gatewayStatus = .unreachable("Server error \(code)")
+      default: gatewayStatus = .unreachable("Ошибка \(code)")
       }
     } catch {
-      gatewayStatus = .unreachable("Unreachable")
+      gatewayStatus = .unreachable("Недоступен")
     }
   }
 
@@ -300,6 +274,7 @@ struct SettingsView: View {
     openClawGatewayToken = settings.openClawGatewayToken
     speakerOutputEnabled = settings.speakerOutputEnabled
     videoStreamingEnabled = settings.videoStreamingEnabled
+    webSearchEnabled = settings.webSearchEnabled
     proactiveNotificationsEnabled = settings.proactiveNotificationsEnabled
   }
 
@@ -317,6 +292,7 @@ struct SettingsView: View {
     settings.openClawGatewayToken = openClawGatewayToken.trimmingCharacters(in: .whitespacesAndNewlines)
     settings.speakerOutputEnabled = speakerOutputEnabled
     settings.videoStreamingEnabled = videoStreamingEnabled
+    settings.webSearchEnabled = webSearchEnabled
     settings.proactiveNotificationsEnabled = proactiveNotificationsEnabled
   }
 }

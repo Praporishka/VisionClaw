@@ -67,10 +67,10 @@ enum ToolCallStatus: Equatable {
   var displayText: String {
     switch self {
     case .idle: return ""
-    case .executing(let name): return "Running: \(name)..."
-    case .completed(let name): return "Done: \(name)"
-    case .failed(let name, let err): return "Failed: \(name) - \(err)"
-    case .cancelled(let name): return "Cancelled: \(name)"
+    case .executing(let name): return "Выполняю: \(name)..."
+    case .completed(let name): return "Готово: \(name)"
+    case .failed(let name, let err): return "Ошибка: \(name) — \(err)"
+    case .cancelled(let name): return "Отменено: \(name)"
     }
   }
 

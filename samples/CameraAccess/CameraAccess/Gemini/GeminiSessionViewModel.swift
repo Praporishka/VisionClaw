@@ -31,7 +31,7 @@ class GeminiSessionViewModel: ObservableObject {
     guard !isGeminiActive else { return }
 
     guard GeminiConfig.isConfigured else {
-      errorMessage = "Gemini API key not configured. Open GeminiConfig.swift and replace YOUR_GEMINI_API_KEY with your key from https://aistudio.google.com/apikey"
+      errorMessage = "API-ключ Gemini не задан. Нажмите ⚙️ (Настройки) и вставьте ключ из aistudio.google.com/apikey"
       return
     }
 
@@ -102,7 +102,7 @@ class GeminiSessionViewModel: ObservableObject {
       Task { @MainActor in
         guard self.isGeminiActive else { return }
         self.stopSession()
-        self.errorMessage = "Connection lost: \(reason ?? "Unknown error")"
+        self.errorMessage = "Связь потеряна: \(reason ?? "Неизвестная ошибка")"
       }
     }
 
@@ -149,7 +149,7 @@ class GeminiSessionViewModel: ObservableObject {
     do {
       try audioManager.setupAudioSession(useIPhoneMode: streamingMode == .iPhone)
     } catch {
-      errorMessage = "Audio setup failed: \(error.localizedDescription)"
+      errorMessage = "Ошибка настройки аудио: \(error.localizedDescription)"
       isGeminiActive = false
       return
     }
@@ -162,7 +162,7 @@ class GeminiSessionViewModel: ObservableObject {
       if case .error(let err) = geminiService.connectionState {
         msg = err
       } else {
-        msg = "Failed to connect to Gemini"
+        msg = "Не удалось подключиться к Gemini (проверьте VPN и API-ключ)"
       }
       errorMessage = msg
       geminiService.disconnect()
@@ -178,7 +178,7 @@ class GeminiSessionViewModel: ObservableObject {
       try audioManager.startCapture()
       echoCancellationOn = audioManager.echoCancellationActive
     } catch {
-      errorMessage = "Mic capture failed: \(error.localizedDescription)"
+      errorMessage = "Ошибка микрофона: \(error.localizedDescription)"
       geminiService.disconnect()
       stateObservation?.cancel()
       stateObservation = nil
@@ -245,7 +245,7 @@ class GeminiSessionViewModel: ObservableObject {
     guard let router = toolCallRouter, let provider = cameraStillProvider else { return }
     router.captureStill = provider
     router.sendStill = { [weak self] image in
-      self?.geminiService.sendVideoFrame(image: image, quality: GeminiConfig.stillJPEGQuality)
+      self?.geminiService.sendVideoFrame(image: image, quality: GeminiConfig.stillJPEGQuality, fullResolution: true)
     }
   }
 

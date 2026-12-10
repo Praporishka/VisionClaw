@@ -1,43 +1,68 @@
 import Foundation
 
-/// Which action-agent backend the app talks to. Both speak the same protocol;
-/// only the endpoint and token differ.
-/// Order matters: `allCases` drives the picker, and the first segment reads as
-/// the primary option. Cloud leads because it is the default.
+/// Which action-agent backend the app talks to.
 enum AgentBackend: String, CaseIterable {
   case cloud = "Cloud"
   case selfHosted = "Self-hosted"
+
+  var label: String {
+    switch self {
+    case .cloud: return "Облако"
+    case .selfHosted: return "Свой сервер"
+    }
+  }
 }
 
-/// Which Live API architecture speaks. Natural is the native-audio model:
-/// the most lifelike voice, but slower to first audio. Fast is the
-/// half-cascade (streaming ASR + LLM + TTS), built for latency.
+/// Which Live API architecture speaks.
 enum VoiceEngine: String, CaseIterable {
-  case natural = "natural"
   case fast = "fast"
+  case natural = "natural"
 
   static let defaultsKey = "voiceEngine"
 
   var label: String {
     switch self {
-    case .natural: return "Natural"
-    case .fast: return "Fast"
+    case .fast: return "Быстрый (3.8 Live)"
+    case .natural: return "Живой (2.5 Audio)"
     }
   }
 
   var modelPath: String {
     switch self {
+    case .fast: return "models/gemini-3.8-live"
     case .natural: return "models/gemini-2.5-flash-native-audio-preview-12-2025"
-    case .fast: return "models/gemini-live-2.5-flash-preview"
     }
   }
 }
 
-/// Where video comes from. The app is a vision assistant first -- it opens
-/// looking at the world through the phone -- and glasses are one capture
-/// source, selected here, rather than a mode the user must decide about at
-/// launch. Raw values are stored in UserDefaults under `captureSource`, which
-/// views also observe via @AppStorage so a change applies without a relaunch.
+/// Prebuilt Gemini Live voices.
+enum GeminiVoice: String, CaseIterable {
+  case puck = "Puck"
+  case aoede = "Aoede"
+  case kore = "Kore"
+  case charon = "Charon"
+  case fenrir = "Fenrir"
+  case leda = "Leda"
+  case orus = "Orus"
+  case zephyr = "Zephyr"
+
+  static let defaultsKey = "geminiVoiceName"
+
+  var label: String {
+    switch self {
+    case .puck: return "Puck — Мужской (бодрый, живой)"
+    case .charon: return "Charon — Мужской (спокойный, глубокий)"
+    case .fenrir: return "Fenrir — Мужской (энергичный, низкий)"
+    case .orus: return "Orus — Мужской (уверенный, чёткий)"
+    case .aoede: return "Aoede — Женский (тёплый, выразительный)"
+    case .kore: return "Kore — Женский (мягкий, спокойный)"
+    case .leda: return "Leda — Женский (лёгкий, дружелюбный)"
+    case .zephyr: return "Zephyr — Женский (звонкий, быстрый)"
+    }
+  }
+}
+
+/// Where video comes from.
 enum CaptureSource: String, CaseIterable {
   case iPhoneCamera = "iphone"
   case glasses = "glasses"
@@ -46,8 +71,8 @@ enum CaptureSource: String, CaseIterable {
 
   var label: String {
     switch self {
-    case .iPhoneCamera: return "iPhone Camera"
-    case .glasses: return "Glasses"
+    case .iPhoneCamera: return "Камера iPhone"
+    case .glasses: return "Очки Ray-Ban"
     }
   }
 }
@@ -70,6 +95,7 @@ final class SettingsManager {
     case speakerOutputEnabled
     case videoStreamingEnabled
     case proactiveNotificationsEnabled
+    case webSearchEnabled
   }
 
   private init() {}
@@ -84,6 +110,20 @@ final class SettingsManager {
   var geminiSystemPrompt: String {
     get { defaults.string(forKey: Key.geminiSystemPrompt.rawValue) ?? GeminiConfig.defaultSystemInstruction }
     set { defaults.set(newValue, forKey: Key.geminiSystemPrompt.rawValue) }
+  }
+
+  var geminiVoice: GeminiVoice {
+    get {
+      guard let raw = defaults.string(forKey: GeminiVoice.defaultsKey),
+            let voice = GeminiVoice(rawValue: raw) else { return .puck }
+      return voice
+    }
+    set { defaults.set(newValue.rawValue, forKey: GeminiVoice.defaultsKey) }
+  }
+
+  var webSearchEnabled: Bool {
+    get { defaults.object(forKey: Key.webSearchEnabled.rawValue) as? Bool ?? false }
+    set { defaults.set(newValue, forKey: Key.webSearchEnabled.rawValue) }
   }
 
   // MARK: - OpenClaw
@@ -116,7 +156,7 @@ final class SettingsManager {
   var voiceEngine: VoiceEngine {
     get {
       guard let raw = defaults.string(forKey: VoiceEngine.defaultsKey),
-            let engine = VoiceEngine(rawValue: raw) else { return .natural }
+            let engine = VoiceEngine(rawValue: raw) else { return .fast }
       return engine
     }
     set { defaults.set(newValue.rawValue, forKey: VoiceEngine.defaultsKey) }
@@ -131,8 +171,6 @@ final class SettingsManager {
     set { defaults.set(newValue.rawValue, forKey: CaptureSource.defaultsKey) }
   }
 
-  /// Cloud by default: the hosted gateway needs nothing installed and keeps
-  /// working with the phone away from home, which self-hosting cannot do.
   var agentBackend: AgentBackend {
     get {
       guard let raw = defaults.string(forKey: Key.agentBackend.rawValue),
@@ -142,7 +180,6 @@ final class SettingsManager {
     set { defaults.set(newValue.rawValue, forKey: Key.agentBackend.rawValue) }
   }
 
-  /// Full base URL of the hosted gateway, scheme included (e.g. "https://gw.example.com" or "http://1.2.3.4:8788").
   var cloudGatewayURL: String {
     get { defaults.string(forKey: Key.cloudGatewayURL.rawValue) ?? Secrets.cloudGatewayURL }
     set { defaults.set(newValue, forKey: Key.cloudGatewayURL.rawValue) }
@@ -170,7 +207,7 @@ final class SettingsManager {
   // MARK: - Notifications
 
   var proactiveNotificationsEnabled: Bool {
-    get { defaults.object(forKey: Key.proactiveNotificationsEnabled.rawValue) as? Bool ?? true }
+    get { defaults.object(forKey: Key.proactiveNotificationsEnabled.rawValue) as? Bool ?? false }
     set { defaults.set(newValue, forKey: Key.proactiveNotificationsEnabled.rawValue) }
   }
 
@@ -180,8 +217,10 @@ final class SettingsManager {
     for key in [Key.geminiAPIKey, .geminiSystemPrompt, .agentBackend, .openClawHost, .openClawPort,
                 .openClawHookToken, .openClawGatewayToken, .cloudGatewayURL, .cloudGatewayToken,
                 .speakerOutputEnabled, .videoStreamingEnabled,
-                .proactiveNotificationsEnabled] {
+                .proactiveNotificationsEnabled, .webSearchEnabled] {
       defaults.removeObject(forKey: key.rawValue)
     }
+    defaults.removeObject(forKey: GeminiVoice.defaultsKey)
+    defaults.removeObject(forKey: VoiceEngine.defaultsKey)
   }
 }

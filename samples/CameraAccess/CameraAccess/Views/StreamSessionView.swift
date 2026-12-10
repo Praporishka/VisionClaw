@@ -90,8 +90,8 @@ struct StreamSessionView: View {
     .onDisappear {
       UIApplication.shared.isIdleTimerDisabled = false
     }
-    .alert("Error", isPresented: $viewModel.showError) {
-      Button("OK") {
+    .alert("Ошибка", isPresented: $viewModel.showError) {
+      Button("ОК") {
         viewModel.dismissError()
       }
     } message: {
@@ -113,10 +113,10 @@ struct StreamSessionView: View {
       VStack(spacing: 16) {
         ProgressView()
           .tint(.white)
-        Text("Starting camera")
+        Text("Запуск камеры...")
           .font(.subheadline)
           .foregroundStyle(.white.opacity(0.7))
-        Button("Open Settings") { showSettings = true }
+        Button("Открыть настройки") { showSettings = true }
           .font(.footnote)
           .tint(.white.opacity(0.6))
       }

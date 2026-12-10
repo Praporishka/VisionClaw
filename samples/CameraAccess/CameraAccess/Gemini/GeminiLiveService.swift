@@ -131,10 +131,29 @@ class GeminiLiveService: ObservableObject {
     }
   }
 
-  func sendVideoFrame(image: UIImage, quality: CGFloat = GeminiConfig.videoJPEGQuality) {
+  func sendVideoFrame(image: UIImage, quality: CGFloat = GeminiConfig.videoJPEGQuality, fullResolution: Bool = false) {
     guard connectionState == .ready else { return }
     sendQueue.async { [weak self] in
-      guard let jpegData = image.jpegData(compressionQuality: quality) else { return }
+      let frameToEncode: UIImage
+      if !fullResolution {
+        let maxDim = GeminiConfig.videoMaxDimension
+        let size = image.size
+        let maxSide = max(size.width, size.height)
+        if maxSide > maxDim {
+          let scale = maxDim / maxSide
+          let targetSize = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
+          let format = UIGraphicsImageRendererFormat()
+          format.scale = 1.0
+          frameToEncode = UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+          }
+        } else {
+          frameToEncode = image
+        }
+      } else {
+        frameToEncode = image
+      }
+      guard let jpegData = frameToEncode.jpegData(compressionQuality: quality) else { return }
       let base64 = jpegData.base64EncodedString()
       let json: [String: Any] = [
         "realtimeInput": [
@@ -182,54 +201,62 @@ class GeminiLiveService: ObservableObject {
   }
 
   private func sendSetupMessage() {
-    var generationConfig: [String: Any] = ["responseModalities": ["AUDIO"]]
-    if GeminiConfig.supportsThinkingConfig {
+    var generationConfig: [String: Any] = [
+      "responseModalities": ["AUDIO"],
+      "speechConfig": [
+        "voiceConfig": [
+          "prebuiltVoiceConfig": [
+            "voiceName": GeminiConfig.voiceName
+          ]
+        ]
+      ]
+    ]
+    if GeminiConfig.supportsThinkingBudgetZero {
       generationConfig["thinkingConfig"] = ["thinkingBudget": 0]
     }
-    let setup: [String: Any] = [
-      "setup": [
-        "model": GeminiConfig.model,
-        "generationConfig": generationConfig,
-        "systemInstruction": [
-          "parts": [
-            ["text": GeminiConfig.systemInstruction]
-          ]
-        ],
-        "tools": [
-          [
-            "googleSearch": [:] as [String: Any]
-          ],
-          [
-            "functionDeclarations": ToolDeclarations.allDeclarations()
-          ]
-        ],
-        "realtimeInputConfig": [
-          "automaticActivityDetection": [
-            "disabled": false,
-            // LOW: with the mic now open during playback (echo cancellation),
-            // HIGH treated residual echo as the user barging in -- generation
-            // was cancelled mid-reply with nobody speaking. Interruption now
-            // requires clear deliberate speech, which is the right trade.
-            "startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
-            // HIGH = declare end-of-turn readily. LOW + a long silence window
-            // was the bulk of perceived response latency: the server sat
-            // waiting to be sure the user was done. If it now answers into
-            // mid-sentence thinking pauses, raise silenceDurationMs first.
-            "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-            "silenceDurationMs": 400,
-            "prefixPaddingMs": 40
-          ],
-          "activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
-          "turnCoverage": "TURN_INCLUDES_ALL_INPUT"
-        ],
-        "contextWindowCompression": [
-          "slidingWindow": [
-            "targetTokens": 80000
-          ]
-        ],
-        "inputAudioTranscription": [:] as [String: Any],
-        "outputAudioTranscription": [:] as [String: Any]
+    var toolsArray: [[String: Any]] = [
+      [
+        "functionDeclarations": ToolDeclarations.allDeclarations()
       ]
+    ]
+    if SettingsManager.shared.webSearchEnabled {
+      toolsArray.insert(["googleSearch": [:] as [String: Any]], at: 0)
+    }
+    var setupPayload: [String: Any] = [
+      "model": GeminiConfig.model,
+      "generationConfig": generationConfig,
+      "systemInstruction": [
+        "parts": [
+          ["text": GeminiConfig.systemInstruction]
+        ]
+      ],
+      "tools": toolsArray,
+      "realtimeInputConfig": [
+        "automaticActivityDetection": [
+          "disabled": false,
+          "startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
+          "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
+          "silenceDurationMs": 260,
+          "prefixPaddingMs": 40
+        ],
+        "activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
+        "turnCoverage": "TURN_INCLUDES_ALL_INPUT"
+      ],
+      "contextWindowCompression": [
+        "slidingWindow": [
+          "targetTokens": 80000
+        ]
+      ],
+      "inputAudioTranscription": [:] as [String: Any],
+      "outputAudioTranscription": [:] as [String: Any]
+    ]
+    if SettingsManager.shared.webSearchEnabled {
+      setupPayload["toolConfig"] = [
+        "includeServerSideToolInvocations": true
+      ]
+    }
+    let setup: [String: Any] = [
+      "setup": setupPayload
     ]
     sendJSON(setup)
   }
