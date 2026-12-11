@@ -62,17 +62,19 @@ enum GeminiVoice: String, CaseIterable {
   }
 }
 
-/// Where video comes from.
+/// Where video comes from (or voice-only stealth mode with camera & LED completely off).
 enum CaptureSource: String, CaseIterable {
-  case iPhoneCamera = "iphone"
   case glasses = "glasses"
+  case voiceOnly = "voice_only"
+  case iPhoneCamera = "iphone"
 
   static let defaultsKey = "captureSource"
 
   var label: String {
     switch self {
-    case .iPhoneCamera: return "Камера iPhone"
-    case .glasses: return "Очки Ray-Ban"
+    case .glasses: return "Очки"
+    case .voiceOnly: return "Только голос"
+    case .iPhoneCamera: return "iPhone"
     }
   }
 }

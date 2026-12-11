@@ -6,15 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-//
-// StreamSessionView.swift
-//
-// The app's front door: starts the selected capture source immediately and
-// brings the voice session up with it, so opening the app means looking at the
-// world with the assistant already listening. The glasses connect flow appears
-// only when Glasses is the selected source and nothing is registered yet.
-//
-
 import MWDATCore
 import SwiftUI
 import UIKit
@@ -28,7 +19,7 @@ struct StreamSessionView: View {
   @State private var showSettings = false
 
   private var captureSource: CaptureSource {
-    CaptureSource(rawValue: captureSourceRaw) ?? .iPhoneCamera
+    CaptureSource(rawValue: captureSourceRaw) ?? .glasses
   }
 
   init(wearables: WearablesInterface?, wearablesVM: WearablesViewModel?) {
@@ -39,20 +30,27 @@ struct StreamSessionView: View {
 
   var body: some View {
     ZStack {
-      if viewModel.isStreaming {
-        // Full-screen video view with streaming controls
+      if captureSource == .voiceOnly {
+        VoiceOnlySessionView(
+          geminiVM: geminiVM,
+          onEnableGlassesCamera: {
+            SettingsManager.shared.captureSource = .glasses
+            Task {
+              if !viewModel.isStreaming {
+                await viewModel.handleStartStreaming()
+              }
+            }
+          }
+        )
+      } else if viewModel.isStreaming {
         StreamView(viewModel: viewModel, geminiVM: geminiVM)
       } else if captureSource == .glasses, let wearablesViewModel {
         if wearablesViewModel.registrationState == .registered || wearablesViewModel.hasMockDevice {
-          // Glasses connected: pre-streaming view with resolution + start
           NonStreamView(viewModel: viewModel, wearablesVM: wearablesViewModel)
         } else {
-          // Glasses selected but not paired yet: the connect flow
           HomeScreenView(viewModel: wearablesViewModel)
         }
       } else {
-        // Camera is starting (or was denied). Not a mode chooser -- the only
-        // affordance is fixing whatever kept the camera from coming up.
         cameraStartingView
       }
     }
@@ -61,24 +59,32 @@ struct StreamSessionView: View {
       geminiVM.attachCamera { [weak viewModel] in
         await viewModel?.captureStillForAgent()
       }
-      geminiVM.streamingMode = viewModel.streamingMode
+      geminiVM.streamingMode = captureSource == .iPhoneCamera ? .iPhone : .glasses
       await autoStartIfNeeded()
     }
     .onChange(of: viewModel.streamingMode) { newMode in
-      geminiVM.streamingMode = newMode
+      if captureSource != .voiceOnly {
+        geminiVM.streamingMode = newMode
+      }
     }
-    .onChange(of: captureSourceRaw) { _ in
-      // Source switched in Settings: tear down and come back up on the other one.
+    .onChange(of: captureSourceRaw) { newRaw in
+      let nextSource = CaptureSource(rawValue: newRaw) ?? .glasses
       Task {
-        if viewModel.isStreaming { await viewModel.stopSession() }
-        await autoStartIfNeeded()
+        if nextSource == .voiceOnly {
+          // Turn off camera & glasses LED immediately while keeping or starting voice!
+          if viewModel.isStreaming {
+            await viewModel.stopSession()
+          }
+          geminiVM.streamingMode = .glasses
+        } else {
+          if viewModel.isStreaming {
+            await viewModel.stopSession()
+          }
+          await autoStartIfNeeded()
+        }
       }
     }
     .onChange(of: viewModel.isStreaming) { streaming in
-      // Voice follows the camera, whichever source produced it.
-      // Not in the simulator: initializing an audio unit at launch aborts in
-      // AURemoteIO (RPC timeout against the sim's audio server, SIGABRT,
-      // uncatchable). The AI button still works there for manual testing.
       #if !targetEnvironment(simulator)
       guard streaming, GeminiConfig.isConfigured, !geminiVM.isGeminiActive else { return }
       Task { await geminiVM.startSession() }
@@ -92,15 +98,22 @@ struct StreamSessionView: View {
     }
     .onReceive(CallCommands.shared.startRequests) { _ in
       Task {
-        if !viewModel.isStreaming {
-          if captureSource == .glasses {
-            await viewModel.handleStartStreaming()
-          } else {
-            await viewModel.handleStartIPhone()
+        if captureSource == .voiceOnly {
+          geminiVM.streamingMode = .glasses
+          if !geminiVM.isGeminiActive, GeminiConfig.isConfigured {
+            await geminiVM.startSession()
           }
-        }
-        if !geminiVM.isGeminiActive, GeminiConfig.isConfigured {
-          await geminiVM.startSession()
+        } else {
+          if !viewModel.isStreaming {
+            if captureSource == .glasses {
+              await viewModel.handleStartStreaming()
+            } else {
+              await viewModel.handleStartIPhone()
+            }
+          }
+          if !geminiVM.isGeminiActive, GeminiConfig.isConfigured {
+            await geminiVM.startSession()
+          }
         }
       }
     }
@@ -108,6 +121,11 @@ struct StreamSessionView: View {
       Task {
         if geminiVM.isGeminiActive {
           geminiVM.stopSession()
+        } else if captureSource == .voiceOnly {
+          geminiVM.streamingMode = .glasses
+          if GeminiConfig.isConfigured {
+            await geminiVM.startSession()
+          }
         } else {
           if !viewModel.isStreaming {
             if captureSource == .glasses {
@@ -136,12 +154,12 @@ struct StreamSessionView: View {
     }
   }
 
-  /// iPhone capture starts unprompted -- that is the product. Glasses cannot:
-  /// they may be off, unpaired, or on someone's face mid-conversation, so that
-  /// path keeps its explicit start button.
   private func autoStartIfNeeded() async {
-    guard captureSource == .iPhoneCamera, !viewModel.isStreaming else { return }
-    await viewModel.handleStartIPhone()
+    if captureSource == .iPhoneCamera, !viewModel.isStreaming {
+      await viewModel.handleStartIPhone()
+    } else if captureSource == .voiceOnly {
+      geminiVM.streamingMode = .glasses
+    }
   }
 
   private var cameraStartingView: some View {
@@ -159,5 +177,162 @@ struct StreamSessionView: View {
       }
     }
     .sheet(isPresented: $showSettings) { SettingsView() }
+  }
+}
+
+// MARK: - Stealth Voice-Only Screen (Без камеры и без светодиода на очках)
+
+struct VoiceOnlySessionView: View {
+  @ObservedObject var geminiVM: GeminiSessionViewModel
+  let onEnableGlassesCamera: () -> Void
+  @State private var showSettings = false
+
+  var body: some View {
+    ZStack {
+      LinearGradient(
+        colors: [Color.black, Color(red: 0.06, green: 0.09, blue: 0.16), Color.black],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .edgesIgnoringSafeArea(.all)
+
+      VStack {
+        // Top status bar
+        HStack {
+          if let aec = geminiVM.echoCancellationOn {
+            Text(aec ? "AEC" : "HD")
+              .font(.system(.footnote, design: .monospaced).weight(.semibold))
+              .foregroundStyle(aec ? .green : .yellow)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 6)
+              .background(.white.opacity(0.1), in: Capsule())
+              .padding(.leading, 16)
+          }
+          if geminiVM.isReconnecting {
+            Text("РЕКОННЕКТ...")
+              .font(.system(.footnote, design: .monospaced).weight(.bold))
+              .foregroundStyle(.cyan)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 6)
+              .background(.white.opacity(0.1), in: Capsule())
+              .padding(.leading, 8)
+          }
+          if let ms = geminiVM.lastVoiceToVoiceMs {
+            Text(String(format: "%.1fs", Double(ms) / 1000))
+              .font(.system(.footnote, design: .monospaced).weight(.semibold))
+              .foregroundStyle(.white.opacity(0.8))
+              .padding(.horizontal, 10)
+              .padding(.vertical, 6)
+              .background(.white.opacity(0.1), in: Capsule())
+              .padding(.leading, 8)
+          }
+          Spacer()
+          Button { showSettings = true } label: {
+            Image(systemName: "gearshape.fill")
+              .font(.system(size: 18))
+              .foregroundStyle(.white.opacity(0.85))
+              .padding(10)
+              .background(.white.opacity(0.12), in: Circle())
+          }
+          .padding(.trailing, 16)
+        }
+        .padding(.top, 8)
+
+        Spacer()
+
+        // Center orb & status
+        VStack(spacing: 16) {
+          ZStack {
+            Circle()
+              .fill(geminiVM.isGeminiActive
+                    ? (geminiVM.isModelSpeaking ? Color.blue.opacity(0.28) : Color.green.opacity(0.22))
+                    : Color.white.opacity(0.06))
+              .frame(width: 150, height: 150)
+
+            Image(systemName: geminiVM.isGeminiActive ? "waveform" : "mic.fill")
+              .font(.system(size: 52, weight: .medium))
+              .foregroundStyle(geminiVM.isGeminiActive ? .green : .white.opacity(0.75))
+          }
+
+          Text(statusTitle)
+            .font(.system(size: 21, weight: .semibold))
+            .foregroundColor(.white)
+
+          Text("Камера и светодиод на очках выключены.\nЗвук, память, GPS и таймеры работают через очки.")
+            .font(.system(size: 14))
+            .foregroundColor(.white.opacity(0.6))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 28)
+        }
+
+        Spacer()
+
+        // Live transcripts
+        if geminiVM.isGeminiActive {
+          VStack(spacing: 8) {
+            if !geminiVM.userTranscript.isEmpty || !geminiVM.aiTranscript.isEmpty {
+              TranscriptView(
+                userText: geminiVM.userTranscript,
+                aiText: geminiVM.aiTranscript
+              )
+            }
+
+            ToolCallStatusView(status: geminiVM.toolCallStatus)
+
+            if geminiVM.isModelSpeaking {
+              HStack(spacing: 8) {
+                Image(systemName: "speaker.wave.2.fill")
+                  .foregroundColor(.white)
+                  .font(.system(size: 14))
+                SpeakingIndicator()
+              }
+              .padding(.horizontal, 16)
+              .padding(.vertical, 8)
+              .background(Color.white.opacity(0.12))
+              .cornerRadius(20)
+            }
+          }
+          .padding(.horizontal, 24)
+          .padding(.bottom, 16)
+        }
+
+        // Bottom buttons: switch to glasses camera + Call toggle
+        HStack(spacing: 12) {
+          CustomButton(
+            title: "🕶️ Включить камеру очков",
+            style: .secondary,
+            isDisabled: false
+          ) {
+            onEnableGlassesCamera()
+          }
+
+          CallButton(geminiVM: geminiVM)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 24)
+      }
+    }
+    .sheet(isPresented: $showSettings) { SettingsView() }
+    .alert("ИИ-ассистент", isPresented: Binding(
+      get: { geminiVM.errorMessage != nil },
+      set: { if !$0 { geminiVM.errorMessage = nil } }
+    )) {
+      Button("ОК") { geminiVM.errorMessage = nil }
+    } message: {
+      Text(geminiVM.errorMessage ?? "")
+    }
+  }
+
+  private var statusTitle: String {
+    if !geminiVM.isGeminiActive {
+      return "Режим «Только голос»"
+    }
+    if geminiVM.isReconnecting {
+      return "Переподключение..."
+    }
+    if geminiVM.isModelSpeaking {
+      return "ИИ говорит..."
+    }
+    return "Слушаю вас через очки..."
   }
 }

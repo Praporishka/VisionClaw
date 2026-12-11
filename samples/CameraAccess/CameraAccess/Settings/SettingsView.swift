@@ -64,9 +64,13 @@ struct SettingsView: View {
   var body: some View {
     NavigationView {
       Form {
-        Section(header: Text("Камера"), footer: Text(captureSourceRaw == CaptureSource.glasses.rawValue
-          ? "Видео идёт с ваших очков Ray-Ban Meta. Подключение к очкам — на главном экране."
-          : "Используется камера самого iPhone (удобно для теста без очков).")) {
+        Section(header: Text("Камера / Режим работы"), footer: Text(
+          captureSourceRaw == CaptureSource.glasses.rawValue
+            ? "Видео и звук идут с ваших очков Ray-Ban Meta (горит белый светодиод камеры)."
+            : (captureSourceRaw == CaptureSource.voiceOnly.rawValue
+                ? "Стелс-режим: камера и белый светодиод на очках ВЫКЛЮЧЕНЫ, заряд почти не тратится. Общение идёт голосом через микрофоны и дужки очков (с памятью, GPS и таймерами)."
+                : "Используется камера самого iPhone (удобно для теста без очков).")
+        )) {
           Picker("Источник", selection: $captureSourceRaw) {
             ForEach(CaptureSource.allCases, id: \.rawValue) { source in
               Text(source.label).tag(source.rawValue)

@@ -82,6 +82,14 @@ struct HomeScreenView: View {
           }
 
           CustomButton(
+            title: "🎙️ Только голос (без камеры)",
+            style: .secondary,
+            isDisabled: false
+          ) {
+            SettingsManager.shared.captureSource = .voiceOnly
+          }
+
+          CustomButton(
             title: "Использовать камеру iPhone",
             style: .secondary,
             isDisabled: false

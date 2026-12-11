@@ -213,13 +213,11 @@ struct ControlsView: View {
       // that means something, and closing the app releases the camera.
       if viewModel.streamingMode == .glasses {
         CustomButton(
-          title: "Стоп стрим",
+          title: "Только голос",
           style: .destructive,
           isDisabled: false
         ) {
-          Task {
-            await viewModel.stopSession()
-          }
+          SettingsManager.shared.captureSource = .voiceOnly
         }
       }
 

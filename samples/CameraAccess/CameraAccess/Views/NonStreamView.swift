@@ -105,6 +105,14 @@ struct NonStreamView: View {
         .padding(.bottom, 12)
 
         CustomButton(
+          title: "🎙️ Только голос (без камеры и LED)",
+          style: .secondary,
+          isDisabled: false
+        ) {
+          SettingsManager.shared.captureSource = .voiceOnly
+        }
+
+        CustomButton(
           title: "Переключить на камеру iPhone",
           style: .secondary,
           isDisabled: false
