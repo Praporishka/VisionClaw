@@ -109,7 +109,7 @@ enum ToolDeclarations {
     if SettingsManager.shared.webSearchEnabled {
       tools.append(webSearchDeclaration)
     }
-    if TelegramService.shared.isConfigured {
+    if TelegramService.isConfigured {
       tools.append(sendTelegramMessageDeclaration)
       tools.append(sendTelegramPhotoDeclaration)
     }

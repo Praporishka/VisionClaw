@@ -477,12 +477,11 @@ final class SmartDeviceTools: NSObject, CLLocationManagerDelegate {
 
 // MARK: - Telegram Bot Sender (Отправка заметок и HD-фоток с очков себе в Telegram)
 
-@MainActor
 final class TelegramService {
   static let shared = TelegramService()
   private init() {}
 
-  var isConfigured: Bool {
+  static var isConfigured: Bool {
     let token = SettingsManager.shared.telegramBotToken.trimmingCharacters(in: .whitespacesAndNewlines)
     let chat = SettingsManager.shared.telegramChatId.trimmingCharacters(in: .whitespacesAndNewlines)
     return !token.isEmpty && !chat.isEmpty
