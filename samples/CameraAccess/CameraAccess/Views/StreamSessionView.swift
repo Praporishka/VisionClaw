@@ -227,6 +227,23 @@ struct VoiceOnlySessionView: View {
               .padding(.leading, 8)
           }
           Spacer()
+          Button {
+            let next: AIProvider = geminiVM.activeProvider == .gemini ? .openai : .gemini
+            geminiVM.switchProvider(to: next)
+          } label: {
+            HStack(spacing: 5) {
+              Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .bold))
+              Text(geminiVM.activeProvider.shortLabel)
+                .font(.system(.footnote, design: .rounded).weight(.bold))
+            }
+            .foregroundStyle(geminiVM.activeProvider == .openai ? .mint : .white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.white.opacity(0.14), in: Capsule())
+          }
+          .padding(.trailing, 8)
+
           Button { showSettings = true } label: {
             Image(systemName: "gearshape.fill")
               .font(.system(size: 18))
@@ -325,14 +342,14 @@ struct VoiceOnlySessionView: View {
 
   private var statusTitle: String {
     if !geminiVM.isGeminiActive {
-      return "Режим «Только голос»"
+      return "Только голос • \(geminiVM.activeProvider.shortLabel)"
     }
     if geminiVM.isReconnecting {
-      return "Переподключение..."
+      return "Переподключение к \(geminiVM.activeProvider.shortLabel)..."
     }
     if geminiVM.isModelSpeaking {
-      return "ИИ говорит..."
+      return "\(geminiVM.activeProvider.shortLabel) говорит..."
     }
-    return "Слушаю вас через очки..."
+    return "\(geminiVM.activeProvider.shortLabel) слушает..."
   }
 }

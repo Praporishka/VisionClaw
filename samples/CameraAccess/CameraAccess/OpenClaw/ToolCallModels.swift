@@ -11,6 +11,10 @@ struct GeminiFunctionCall {
 struct GeminiToolCall {
   let functionCalls: [GeminiFunctionCall]
 
+  init(singleCall: GeminiFunctionCall) {
+    self.functionCalls = [singleCall]
+  }
+
   init?(json: [String: Any]) {
     guard let toolCall = json["toolCall"] as? [String: Any],
           let calls = toolCall["functionCalls"] as? [[String: Any]] else {
@@ -102,11 +106,77 @@ enum ToolDeclarations {
       createCalendarEvent,
       createReminder
     ]
+    if SettingsManager.shared.webSearchEnabled {
+      tools.append(webSearchDeclaration)
+    }
+    if TelegramService.shared.isConfigured {
+      tools.append(sendTelegramMessageDeclaration)
+      tools.append(sendTelegramPhotoDeclaration)
+    }
     if GeminiConfig.isAgentConfigured {
       tools.insert(execute, at: 0)
     }
     return tools
   }
+
+  /// Converts Gemini function declarations into OpenAI Realtime tool format.
+  static func openAITools() -> [[String: Any]] {
+    return allDeclarations().compactMap { decl in
+      guard let name = decl["name"] as? String,
+            let desc = decl["description"] as? String,
+            let params = decl["parameters"] as? [String: Any] else { return nil }
+      return [
+        "type": "function",
+        "name": name,
+        "description": desc,
+        "parameters": params
+      ]
+    }
+  }
+
+  static let webSearchDeclaration: [String: Any] = [
+    "name": "web_search",
+    "description": "Поиск актуальной информации в интернете (новости, цены, погода, курсы валют, заведения рядом, отзывы, справочные факты).",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "query": [
+          "type": "string",
+          "description": "Конкретный поисковый запрос."
+        ]
+      ],
+      "required": ["query"]
+    ] as [String: Any]
+  ]
+
+  static let sendTelegramMessageDeclaration: [String: Any] = [
+    "name": "send_telegram_message",
+    "description": "Отправить текстовое сообщение, заметку, ссылку, список или конспект в личный Telegram пользователя.",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "text": [
+          "type": "string",
+          "description": "Текст сообщения для отправки в Telegram."
+        ]
+      ],
+      "required": ["text"]
+    ] as [String: Any]
+  ]
+
+  static let sendTelegramPhotoDeclaration: [String: Any] = [
+    "name": "send_telegram_photo",
+    "description": "Сделать чёткий снимок с камеры очков Ray-Ban Meta (или камеры iPhone) прямо сейчас и отправить это фото в личный Telegram пользователя с подписью.",
+    "parameters": [
+      "type": "object",
+      "properties": [
+        "caption": [
+          "type": "string",
+          "description": "Необязательная подпись или комментарий к фотографии."
+        ]
+      ]
+    ] as [String: Any]
+  ]
 
   static let saveMemoryDeclaration: [String: Any] = [
     "name": "save_memory",

@@ -29,6 +29,7 @@ class GeminiLiveService: ObservableObject {
 
   private var webSocketTask: URLSessionWebSocketTask?
   private var receiveTask: Task<Void, Never>?
+  private var pingTask: Task<Void, Never>?
   private var connectContinuation: CheckedContinuation<Bool, Never>?
   private let delegate = WebSocketDelegate()
   private var urlSession: URLSession!
@@ -57,6 +58,7 @@ class GeminiLiveService: ObservableObject {
           self.connectionState = .settingUp
           self.sendSetupMessage()
           self.startReceiving()
+          self.startKeepAlivePing()
         }
       }
 
@@ -101,6 +103,8 @@ class GeminiLiveService: ObservableObject {
   }
 
   func disconnect() {
+    pingTask?.cancel()
+    pingTask = nil
     receiveTask?.cancel()
     receiveTask = nil
     webSocketTask?.cancel(with: .normalClosure, reason: nil)
@@ -214,14 +218,11 @@ class GeminiLiveService: ObservableObject {
     if GeminiConfig.supportsThinkingBudgetZero {
       generationConfig["thinkingConfig"] = ["thinkingBudget": 0]
     }
-    var toolsArray: [[String: Any]] = [
+    let toolsArray: [[String: Any]] = [
       [
         "functionDeclarations": ToolDeclarations.allDeclarations()
       ]
     ]
-    if SettingsManager.shared.webSearchEnabled {
-      toolsArray.insert(["googleSearch": [:] as [String: Any]], at: 0)
-    }
     let fullInstruction = [
       GeminiConfig.systemInstruction,
       MemoryStore.shared.buildSystemContextBlock()
@@ -254,15 +255,27 @@ class GeminiLiveService: ObservableObject {
       "inputAudioTranscription": [:] as [String: Any],
       "outputAudioTranscription": [:] as [String: Any]
     ]
-    if SettingsManager.shared.webSearchEnabled {
-      setupPayload["toolConfig"] = [
-        "includeServerSideToolInvocations": true
-      ]
-    }
     let setup: [String: Any] = [
       "setup": setupPayload
     ]
     sendJSON(setup)
+  }
+
+  private func startKeepAlivePing() {
+    pingTask?.cancel()
+    pingTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 15_000_000_000)
+        guard !Task.isCancelled else { break }
+        await MainActor.run {
+          self?.webSocketTask?.sendPing { error in
+            if let error {
+              NSLog("[Gemini] WebSocket ping failed: %@", error.localizedDescription)
+            }
+          }
+        }
+      }
+    }
   }
 
   private func sendJSON(_ json: [String: Any]) {

@@ -65,6 +65,7 @@ class ToolCallRouter {
     // On-device tools run locally: no backend, no circuit breaker, no network.
     if SmartDeviceTools.toolNames.contains(callName) {
       let task = Task { @MainActor in
+        SmartDeviceTools.shared.capturePhotoProvider = self.captureStill
         let result = await SmartDeviceTools.shared.handle(name: callName, args: call.args)
         guard !Task.isCancelled else { return }
         NSLog("[ToolCall] SmartDeviceTools result for %@: %@", callName, String(describing: result))

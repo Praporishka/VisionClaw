@@ -32,6 +32,8 @@ enum AssistantPreset: String, CaseIterable, Identifiable {
 
         ТВОИ ИНСТРУМЕНТЫ НА IPHONE:
         - look_closely: делает чёткий HD-снимок с очков — вызывай сразу, если нужно прочитать мелкий текст, экран монитора, ценник, чек или документ.
+        - web_search: быстрый поиск актуальной информации, новостей, цен, погоды, заведений и фактов в интернете.
+        - send_telegram_message / send_telegram_photo: отправляет заметку, ссылку, выжимку или чёткое HD-фото с камеры очков прямо в личный Telegram пользователя.
         - save_memory / delete_memory: записывает важные факты, места парковки, коды или заметки в постоянную память на iPhone.
         - copy_to_clipboard: копирует прочитанный пароль Wi-Fi, номер телефона, артикул, код или перевод прямо в буфер обмена iPhone.
         - get_current_location: узнаёт текущую улицу, адрес и GPS-координаты пользователя.
@@ -204,8 +206,13 @@ final class SmartDeviceTools: NSObject, CLLocationManagerDelegate {
     "delete_memory",
     "copy_to_clipboard",
     "get_current_location",
-    "start_timer"
+    "start_timer",
+    "web_search",
+    "send_telegram_message",
+    "send_telegram_photo"
   ]
+
+  var capturePhotoProvider: (() async -> UIImage?)?
 
   private let locationManager = CLLocationManager()
   private let geocoder = CLGeocoder()
@@ -261,6 +268,25 @@ final class SmartDeviceTools: NSObject, CLLocationManagerDelegate {
       }
       let label = (args["label"] as? String) ?? "Таймер VisionClaw"
       return await scheduleTimer(seconds: max(1, seconds), label: label)
+
+    case "web_search":
+      guard let query = args["query"] as? String, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return .failure("Не передан поисковый запрос (query).")
+      }
+      return await performWebSearch(query: query)
+
+    case "send_telegram_message":
+      guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return .failure("Не передан текст сообщения для Telegram (text).")
+      }
+      return await TelegramService.shared.sendMessage(text: text)
+
+    case "send_telegram_photo":
+      let caption = args["caption"] as? String ?? ""
+      guard let provider = capturePhotoProvider, let image = await provider() else {
+        return .failure("Камера сейчас выключена (режим «Только голос») или снимок недоступен. Попросите пользователя включить камеру очков.")
+      }
+      return await TelegramService.shared.sendPhoto(image: image, caption: caption)
 
     default:
       return .failure("Неизвестный инструмент: \(name)")
@@ -360,6 +386,189 @@ final class SmartDeviceTools: NSObject, CLLocationManagerDelegate {
       return .success("Таймер «\(label)» запущен на \(human).")
     } catch {
       return .failure("Не удалось запустить таймер: \(error.localizedDescription)")
+    }
+  }
+
+  // MARK: - Crash-Free Web Search (REST Gemini Search Grounding + DuckDuckGo Fallback)
+
+  private func performWebSearch(query: String) async -> ToolResult {
+    let geminiKey = SettingsManager.shared.geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !geminiKey.isEmpty && geminiKey != "YOUR_GEMINI_API_KEY" {
+      if let grounded = await searchViaGeminiREST(query: query, apiKey: geminiKey) {
+        return .success(grounded)
+      }
+    }
+    if let ddg = await searchViaDuckDuckGo(query: query) {
+      return .success(ddg)
+    }
+    return .failure("Не удалось получить результаты поиска (проверьте интернет / VPN).")
+  }
+
+  private func searchViaGeminiREST(query: String, apiKey: String) async -> String? {
+    guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\(apiKey)") else {
+      return nil
+    }
+    var req = URLRequest(url: url)
+    req.httpMethod = "POST"
+    req.timeoutInterval = 12
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+    let body: [String: Any] = [
+      "contents": [
+        [
+          "role": "user",
+          "parts": [["text": "Найди актуальную информацию и ответь кратко по фактам на русском языке: \(query)"]]
+        ]
+      ],
+      "tools": [
+        ["google_search": [:] as [String: Any]]
+      ]
+    ]
+    req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+    do {
+      let (data, resp) = try await URLSession.shared.data(for: req)
+      guard (resp as? HTTPURLResponse)?.statusCode == 200,
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let candidates = json["candidates"] as? [[String: Any]],
+            let content = candidates.first?["content"] as? [String: Any],
+            let parts = content["parts"] as? [[String: Any]] else {
+        return nil
+      }
+      let text = parts.compactMap { $0["text"] as? String }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+      return text.isEmpty ? nil : text
+    } catch {
+      return nil
+    }
+  }
+
+  private func searchViaDuckDuckGo(query: String) async -> String? {
+    guard var comps = URLComponents(string: "https://html.duckduckgo.com/html/") else { return nil }
+    comps.queryItems = [URLQueryItem(name: "q", value: query)]
+    guard let url = comps.url else { return nil }
+
+    var req = URLRequest(url: url)
+    req.timeoutInterval = 10
+    req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+
+    do {
+      let (data, resp) = try await URLSession.shared.data(for: req)
+      guard (resp as? HTTPURLResponse)?.statusCode == 200,
+            let htmlStr = String(data: data, encoding: .utf8) else { return nil }
+
+      let pattern = "class=\"result__snippet\"[^>]*>(.*?)</a>"
+      guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return nil }
+      let matches = regex.matches(in: htmlStr, range: NSRange(htmlStr.startIndex..., in: htmlStr))
+      let snippets: [String] = matches.prefix(5).compactMap { match in
+        guard let r = Range(match.range(at: 1), in: htmlStr) else { return nil }
+        return String(htmlStr[r])
+          .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+          .replacingOccurrences(of: "&quot;", with: "\"")
+          .replacingOccurrences(of: "&amp;", with: "&")
+          .replacingOccurrences(of: "&#x27;", with: "'")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+      }
+      return snippets.isEmpty ? nil : "Результаты поиска:\n" + snippets.joined(separator: "\n• ")
+    } catch {
+      return nil
+    }
+  }
+}
+
+// MARK: - Telegram Bot Sender (Отправка заметок и HD-фоток с очков себе в Telegram)
+
+@MainActor
+final class TelegramService {
+  static let shared = TelegramService()
+  private init() {}
+
+  var isConfigured: Bool {
+    let token = SettingsManager.shared.telegramBotToken.trimmingCharacters(in: .whitespacesAndNewlines)
+    let chat = SettingsManager.shared.telegramChatId.trimmingCharacters(in: .whitespacesAndNewlines)
+    return !token.isEmpty && !chat.isEmpty
+  }
+
+  func sendMessage(text: String) async -> ToolResult {
+    let token = SettingsManager.shared.telegramBotToken.trimmingCharacters(in: .whitespacesAndNewlines)
+    let chatId = SettingsManager.shared.telegramChatId.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !token.isEmpty, !chatId.isEmpty else {
+      return .failure("Telegram не настроен. Попросите пользователя указать Bot Token и Chat ID в Настройках приложения.")
+    }
+    guard let url = URL(string: "https://api.telegram.org/bot\(token)/sendMessage") else {
+      return .failure("Некорректный формат Telegram Bot Token.")
+    }
+
+    var req = URLRequest(url: url)
+    req.httpMethod = "POST"
+    req.timeoutInterval = 15
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let payload: [String: Any] = [
+      "chat_id": chatId,
+      "text": text
+    ]
+    req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+
+    do {
+      let (data, resp) = try await URLSession.shared.data(for: req)
+      let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+      if code == 200 {
+        return .success("Сообщение успешно отправлено в Telegram.")
+      }
+      let errBody = String(data: data, encoding: .utf8) ?? "HTTP \(code)"
+      return .failure("Ошибка Telegram API: \(errBody)")
+    } catch {
+      return .failure("Не удалось отправить в Telegram: \(error.localizedDescription)")
+    }
+  }
+
+  func sendPhoto(image: UIImage, caption: String) async -> ToolResult {
+    let token = SettingsManager.shared.telegramBotToken.trimmingCharacters(in: .whitespacesAndNewlines)
+    let chatId = SettingsManager.shared.telegramChatId.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !token.isEmpty, !chatId.isEmpty else {
+      return .failure("Telegram не настроен. Попросите пользователя указать Bot Token и Chat ID в Настройках приложения.")
+    }
+    guard let jpeg = image.jpegData(compressionQuality: 0.9) else {
+      return .failure("Не удалось закодировать снимок в JPEG.")
+    }
+    guard let url = URL(string: "https://api.telegram.org/bot\(token)/sendPhoto") else {
+      return .failure("Некорректный формат Telegram Bot Token.")
+    }
+
+    let boundary = "Boundary-\(UUID().uuidString)"
+    var req = URLRequest(url: url)
+    req.httpMethod = "POST"
+    req.timeoutInterval = 25
+    req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+    var body = Data()
+    func appendField(_ name: String, _ value: String) {
+      body.append("--\(boundary)\r\n".data(using: .utf8)!)
+      body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+      body.append("\(value)\r\n".data(using: .utf8)!)
+    }
+
+    appendField("chat_id", chatId)
+    if !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      appendField("caption", String(caption.prefix(1000)))
+    }
+
+    body.append("--\(boundary)\r\n".data(using: .utf8)!)
+    body.append("Content-Disposition: form-data; name=\"photo\"; filename=\"glasses.jpg\"\r\n".data(using: .utf8)!)
+    body.append("Content-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
+    body.append(jpeg)
+    body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+    req.httpBody = body
+
+    do {
+      let (data, resp) = try await URLSession.shared.data(for: req)
+      let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+      if code == 200 {
+        return .success("Фото с очков успешно отправлено в ваш Telegram!")
+      }
+      let errBody = String(data: data, encoding: .utf8) ?? "HTTP \(code)"
+      return .failure("Ошибка отправки фото в Telegram: \(errBody)")
+    } catch {
+      return .failure("Сбой сети при отправке фото в Telegram: \(error.localizedDescription)")
     }
   }
 }

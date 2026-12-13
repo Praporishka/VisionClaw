@@ -1,5 +1,69 @@
 import Foundation
 
+/// Which realtime AI brain answers your voice and sees through your glasses.
+enum AIProvider: String, CaseIterable {
+  case gemini = "gemini"
+  case openai = "openai"
+
+  static let defaultsKey = "aiProvider"
+
+  var label: String {
+    switch self {
+    case .gemini: return "Google Gemini"
+    case .openai: return "ChatGPT (OpenAI)"
+    }
+  }
+
+  var shortLabel: String {
+    switch self {
+    case .gemini: return "Gemini"
+    case .openai: return "ChatGPT"
+    }
+  }
+}
+
+/// OpenAI Realtime models.
+enum OpenAIRealtimeModel: String, CaseIterable {
+  case gptRealtime = "gpt-realtime"
+  case gpt4oRealtime = "gpt-4o-realtime-preview"
+
+  static let defaultsKey = "openAIRealtimeModel"
+
+  var label: String {
+    switch self {
+    case .gptRealtime: return "gpt-realtime (Новейшая)"
+    case .gpt4oRealtime: return "gpt-4o-realtime (Классика)"
+    }
+  }
+}
+
+/// OpenAI Realtime voices.
+enum OpenAIVoice: String, CaseIterable {
+  case marin = "marin"
+  case cedar = "cedar"
+  case alloy = "alloy"
+  case ash = "ash"
+  case coral = "coral"
+  case sage = "sage"
+  case verse = "verse"
+  case shimmer = "shimmer"
+
+  static let defaultsKey = "openAIVoiceName"
+
+  var label: String {
+    switch self {
+    case .marin: return "Marin — Женский (живой HD, рекомендуемый)"
+    case .cedar: return "Cedar — Мужской (живой HD, рекомендуемый)"
+    case .alloy: return "Alloy — Универсальный (нейтральный)"
+    case .ash: return "Ash — Мужской (чёткий, уверенный)"
+    case .coral: return "Coral — Женский (тёплый, дружелюбный)"
+    case .sage: return "Sage — Женский (спокойный, мягкий)"
+    case .verse: return "Verse — Мужской (выразительный)"
+    case .shimmer: return "Shimmer — Женский (звонкий)"
+    }
+  }
+}
+
 /// Which action-agent backend the app talks to.
 enum AgentBackend: String, CaseIterable {
   case cloud = "Cloud"
@@ -86,6 +150,9 @@ final class SettingsManager {
 
   private enum Key: String {
     case geminiAPIKey
+    case openAIAPIKey
+    case telegramBotToken
+    case telegramChatId
     case agentBackend
     case openClawHost
     case openClawPort
@@ -103,6 +170,52 @@ final class SettingsManager {
   }
 
   private init() {}
+
+  // MARK: - AI Provider & OpenAI
+
+  var aiProvider: AIProvider {
+    get {
+      guard let raw = defaults.string(forKey: AIProvider.defaultsKey),
+            let p = AIProvider(rawValue: raw) else { return .gemini }
+      return p
+    }
+    set { defaults.set(newValue.rawValue, forKey: AIProvider.defaultsKey) }
+  }
+
+  var openAIAPIKey: String {
+    get { defaults.string(forKey: Key.openAIAPIKey.rawValue) ?? "" }
+    set { defaults.set(newValue, forKey: Key.openAIAPIKey.rawValue) }
+  }
+
+  var openAIModel: OpenAIRealtimeModel {
+    get {
+      guard let raw = defaults.string(forKey: OpenAIRealtimeModel.defaultsKey),
+            let m = OpenAIRealtimeModel(rawValue: raw) else { return .gptRealtime }
+      return m
+    }
+    set { defaults.set(newValue.rawValue, forKey: OpenAIRealtimeModel.defaultsKey) }
+  }
+
+  var openAIVoice: OpenAIVoice {
+    get {
+      guard let raw = defaults.string(forKey: OpenAIVoice.defaultsKey),
+            let v = OpenAIVoice(rawValue: raw) else { return .marin }
+      return v
+    }
+    set { defaults.set(newValue.rawValue, forKey: OpenAIVoice.defaultsKey) }
+  }
+
+  // MARK: - Telegram
+
+  var telegramBotToken: String {
+    get { defaults.string(forKey: Key.telegramBotToken.rawValue) ?? "" }
+    set { defaults.set(newValue, forKey: Key.telegramBotToken.rawValue) }
+  }
+
+  var telegramChatId: String {
+    get { defaults.string(forKey: Key.telegramChatId.rawValue) ?? "" }
+    set { defaults.set(newValue, forKey: Key.telegramChatId.rawValue) }
+  }
 
   // MARK: - Gemini
 
@@ -126,7 +239,7 @@ final class SettingsManager {
   }
 
   var webSearchEnabled: Bool {
-    get { defaults.object(forKey: Key.webSearchEnabled.rawValue) as? Bool ?? false }
+    get { defaults.object(forKey: Key.webSearchEnabled.rawValue) as? Bool ?? true }
     set { defaults.set(newValue, forKey: Key.webSearchEnabled.rawValue) }
   }
 
@@ -228,13 +341,17 @@ final class SettingsManager {
   // MARK: - Reset
 
   func resetAll() {
-    for key in [Key.geminiAPIKey, .geminiSystemPrompt, .agentBackend, .openClawHost, .openClawPort,
+    for key in [Key.geminiAPIKey, .openAIAPIKey, .telegramBotToken, .telegramChatId,
+                .geminiSystemPrompt, .agentBackend, .openClawHost, .openClawPort,
                 .openClawHookToken, .openClawGatewayToken, .cloudGatewayURL, .cloudGatewayToken,
                 .speakerOutputEnabled, .videoStreamingEnabled,
                 .proactiveNotificationsEnabled, .webSearchEnabled,
                 .conversationMemoryEnabled, .autoReconnectEnabled] {
       defaults.removeObject(forKey: key.rawValue)
     }
+    defaults.removeObject(forKey: AIProvider.defaultsKey)
+    defaults.removeObject(forKey: OpenAIRealtimeModel.defaultsKey)
+    defaults.removeObject(forKey: OpenAIVoice.defaultsKey)
     defaults.removeObject(forKey: GeminiVoice.defaultsKey)
     defaults.removeObject(forKey: VoiceEngine.defaultsKey)
   }

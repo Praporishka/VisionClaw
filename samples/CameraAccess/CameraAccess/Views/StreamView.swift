@@ -72,6 +72,23 @@ struct StreamView: View {
               .padding(.leading, 16)
           }
           Spacer()
+          Button {
+            let next: AIProvider = geminiVM.activeProvider == .gemini ? .openai : .gemini
+            geminiVM.switchProvider(to: next)
+          } label: {
+            HStack(spacing: 5) {
+              Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .bold))
+              Text(geminiVM.activeProvider.shortLabel)
+                .font(.system(.footnote, design: .rounded).weight(.bold))
+            }
+            .foregroundStyle(geminiVM.activeProvider == .openai ? .mint : .white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.black.opacity(0.45), in: Capsule())
+          }
+          .padding(.trailing, 8)
+
           Button { showSettings = true } label: {
             Image(systemName: "gearshape.fill")
               .font(.system(size: 18))
